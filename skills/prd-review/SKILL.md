@@ -231,7 +231,7 @@ metadata:
 
 #### 输出目录与命名
 
-- 默认每轮目录为 **`<当前Agent工作空间>/.agents/out/YYYYMMDD/prd-review/<PRD名称>-HH-MM/`**（YYYYMMDD 为当天日期，如 20261008）。
+- 默认每轮目录为 **`<运行时工作空间>/.agents/out/YYYYMMDD/prd-review/<PRD名称>-HH-MM/`**（YYYYMMDD 为当天日期，如 20261008）。
   `yyyy-MM-DD` 表示本机日期（如 2026-10-08），时间为 24 小时制，取创建本轮报告目录时的
   同一时刻；日期和时间不能分开取值以免跨午夜错配。
 - 用户原要求 `HH:MM`，Windows 文件/目录名不允许 `:`，所有平台统一使用兼容的 `HH-MM`，
@@ -435,7 +435,7 @@ python "<skill绝对路径>/scripts/report.py" "<报告Markdown绝对路径>"
 4. **答复同理**：汇报只讲结论、路径、风险与待办，不复述中间过程与脚本日志。
 5. **本 skill 针对性约束**：报告目录只放成对的 MD/HTML 两个交付文件；
    抓取的 PRD 原文、校验中间产物收进同目录 `work/` 子目录。
-- **产物 git 托管指定**：评审报告（Markdown 与 HTML）不需要被 git 管理，默认输出 `<工作目录>/.agents/out/YYYYMMDD/prd-review/`；用户明确指定入库目录时以用户为准。
+- **产物 git 托管指定**：评审报告（Markdown 与 HTML）不需要被 git 管理，默认输出 `<运行时工作空间>/.agents/out/YYYYMMDD/prd-review/`；用户明确指定入库目录时以用户为准。
 - **out 产物清理**：今日首次执行任务时检查一次 `.agents/out/` 日期目录；目录日期距今天超过 15 天提示用户可删除，用户确认后删除，AI 不自行删除；日期目录之外的持久数据不清理。
 
 ## 自我沉淀闭环（每次对话结束必检，最高优先级）

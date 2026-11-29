@@ -73,13 +73,13 @@ def ok(data: dict[str, Any]) -> int:
     return 0
 
 
-def base_dir(workdir: Path) -> Path:
-    # 非 git 托管产物目录：配置与运行数据均不入库。
-    return workdir / ".agents" / "out" / NAME
+def config_dir(workdir: Path) -> Path:
+    # 结构化配置（环境信息，非产物，不入 git）：.agents/.config/<skill名>/。
+    return workdir / ".agents" / ".config" / NAME
 
 
 def config_path(workdir: Path) -> Path:
-    return base_dir(workdir) / "config.json"
+    return config_dir(workdir) / "config.json"
 
 
 def load_config(workdir: Path) -> dict[str, Any]:
@@ -771,9 +771,14 @@ def collect_sessions(config: dict[str, Any], start: str, end: str) -> tuple[list
     return results, errors
 
 
+def base_dir(workdir: Path) -> Path:
+    # 产物根（非 git 托管，参与 15 天清理）；run 目录按日期子目录组织。
+    return workdir / ".agents" / "out"
+
+
 def run_dir(workdir: Path, end: str) -> Path:
-    date = end[:10]
-    return base_dir(workdir) / date / (dt.datetime.now().strftime("%H%M%S") + "-" + uuid.uuid4().hex[:8])
+    date = end[:10].replace("-", "")
+    return base_dir(workdir) / date / NAME / (dt.datetime.now().strftime("%H%M%S") + "-" + uuid.uuid4().hex[:8])
 
 
 def write_json(path: Path, value: Any) -> None:

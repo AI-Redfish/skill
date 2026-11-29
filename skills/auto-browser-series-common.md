@@ -43,7 +43,8 @@
   `--no-first-run` + `--no-default-browser-check` + `--start-maximized`；
   **绝不注入** `--enable-automation` 等自动化标记，**绝不用 headless**
 - Chrome 136+ 默认 profile 静默禁用调试端口 → 必须独立
-  `<skill>/profiles/chrome` 作为 user-data-dir（登录态随之持久化）
+  `<运行时工作空间>/.agents/.profiles/<skill名>/chrome` 作为 user-data-dir
+  （登录态随之持久化；环境信息，非产物，不入 git）
 - 会话记录 `<profile-dir>/.cdp-session.json`（pid/browser/port/started_at）
 - `ensure`：端口 `free` → 启动并等 CDP 就绪（60s）；`cdp` → 直接复用
   （`action=attached`）；`busy`（非 CDP 进程占用）→ 报错建议换端口
@@ -54,7 +55,8 @@
 
 - 依赖在 main 内延迟 import（`--help` 不触发第三方依赖安装）
 - 输出契约：成功 `{"status": "ok", ...}`；失败 `fail()` 结构 + 退出码 2
-- 输出目录默认 `<cwd>/clips/<Platform>/<YYYYMMDD>/<slug>-<NN>/`，同天同标题
+- 输出目录默认 `<cwd>/.agents/out/<当天日期>/<skill名>/clips/<Platform>/<slug>-<NN>/`
+  （日期目录，非 git 托管产物，参与 15 天清理），同天同标题
   文件系统实查递增序号
 - note.md front matter：`platform/type/title/author/url/captured_at/path/tags`
   字符串统一 JSON 双引号写法（YAML 兼容）

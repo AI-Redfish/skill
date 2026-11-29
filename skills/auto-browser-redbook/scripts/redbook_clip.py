@@ -223,7 +223,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--url", help="笔记链接（需带 xsec_token）")
     g.add_argument("--tab", help="按标题或 URL 子串指定浏览器已打开的笔记页")
-    ap.add_argument("--out", default=None, help="输出根目录（默认 <cwd>/clips）")
+    ap.add_argument("--out", default=None,
+                    help="输出根目录（默认 <cwd>/.agents/out/<当天日期>/auto-browser-redbook/clips）")
     ap.add_argument("--port", type=int, default=9342, help="CDP 调试端口（默认 9342）")
     ap.add_argument("--timeout", type=int, default=DOWNLOAD_TIMEOUT_SEC,
                     help="单个文件下载超时秒数（默认 600）")

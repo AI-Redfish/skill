@@ -44,7 +44,7 @@ metadata:
 
 - `<skill_dir>` = 本 SKILL.md 所在目录；脚本带 `<skill_dir>` 前缀调用，不假设 cwd
 - `<workdir>` = 运行时工作目录（Agent 当前工作空间）
-- **产物 git 托管指定**：原型 HTML、DESIGN.md、SITE.md、截图**不需要被 git 管理**（展示性交付物），统一输出到 `<workdir>/.agents/out/YYYYMMDD/product-design/<项目名>/`（非 git 托管产物目录，由 .gitignore 忽略）；目录结构：
+- **产物 git 托管指定**：原型 HTML、DESIGN.md、SITE.md、截图**不需要被 git 管理**（展示性交付物），统一输出到 `<运行时工作空间>/.agents/out/YYYYMMDD/product-design/<项目名>/`（非 git 托管产物目录，由 .gitignore 忽略）；目录结构：
   - `DESIGN.md` — 设计系统（唯一视觉基准）
   - `SITE.md` — 站点愿景与页面路线图（仅多页模式）
   - `pages/<page>.html` — 原型页面（单文件自包含）
@@ -90,7 +90,7 @@ python --version   # 需 3.9+；脚本纯标准库，python 或 uv run 均可
 |---|---|---|
 | 平台 | 从描述推断；推断不出→问 | 移动端界面用手机壳容器（390px 框架）呈现，见 html-standards.md |
 | 视觉风格 | 已有 DESIGN.md 则沿用；全新项目按项目气质从 references/design-system-guide.md「四档刻度」选组合 | 不因风格缺失阻塞：给出推荐并说明可随时调整 |
-| 输出目录 | `<workdir>/.agents/out/YYYYMMDD/product-design/<项目名>/` | 用户指定目录时用用户的 |
+| 输出目录 | `<运行时工作空间>/.agents/out/YYYYMMDD/product-design/<项目名>/` | 用户指定目录时用用户的 |
 | 产物清理 | 日期目录超 15 天提示用户可删，确认后删除 | AI 不自行删除；日期目录之外的持久数据不清理 |
 | 数据真实性 | 用户提供了数据用真实数据；未提供用有机感示例数据（如 47.2% 而非 99.9%），交付时标注「示例数据，需替换」 | 禁止编造"99.99% 正常运行"式 AI 填充指标 |
 | 单文件上限 | 单页 HTML ≤ 2000 行；超出优先精简内容而非拆文件 | 保持自包含单文件，便于分享打开 |

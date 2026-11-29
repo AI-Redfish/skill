@@ -44,8 +44,8 @@ zentao-bugfix skill 唯一脚本入口 —— 把所有确定性步骤脚本化�
                                                   查询禅道 + routes.json 分流 +
                                                   绑定工作区加锁或新建 worktree + 生成
                                                   analysis.md / solution.md 骨架
-                                                  （报告目录 .agents/out/zentao-bugfix/
-                                                  <bugId>/）
+                                                  （报告目录 .agents/out/
+                                                  <YYYYMMDD>/zentao-bugfix/<bugId>/）
     render-html <bugId> [--project DIR] [--analysis-only]
                                                   从完整 MD 生成/更新同目录 HTML
     ready <bugId> [--project DIR]                绑定模式修复前生成 HTML 并封存分析/方案
@@ -480,12 +480,26 @@ def worktree_info(project_dir, bug_id, base_branch_arg=None):
 
 
 def report_dir_for(wt_path, bug_id):
-    """报告目录：<worktree>/.agents/out/zentao-bugfix/<bugId>/（v1.7+ 布局，非 git 托管产物目录）。"""
-    return os.path.join(wt_path, ".agents", "out", "zentao-bugfix", str(bug_id))
+    """报告目录：<worktree>/.agents/out/<YYYYMMDD>/zentao-bugfix/<bugId>/
+    （按运行日建日期目录，非 git 托管产物，参与 15 天清理）。"""
+    date = datetime.date.today().strftime("%Y%m%d")
+    return os.path.join(wt_path, ".agents", "out", date, "zentao-bugfix", str(bug_id))
 
 
 def resolve_report_dir(wt_path, bug_id):
-    """读取/复用时的报告目录：只认 v1.7+ 布局（.agents/out/zentao-bugfix/<bugId>/），不回退旧目录。"""
+    """读取/复用时的报告目录：扫描 <worktree>/.agents/out/<YYYYMMDD>/zentao-bugfix/
+    <bugId>/，按日期目录名倒序取最新；无任何历史时返回今天的目录。"""
+    root = os.path.join(wt_path, ".agents", "out")
+    try:
+        entries = os.listdir(root)
+    except OSError:
+        entries = []
+    dates = sorted((n for n in entries
+                    if len(n) == 8 and n.isdigit()), reverse=True)
+    for name in dates:
+        cand = os.path.join(root, name, "zentao-bugfix", str(bug_id))
+        if os.path.isdir(cand):
+            return cand
     return report_dir_for(wt_path, bug_id)
 
 

@@ -40,7 +40,26 @@ SESSION_FILE = ".cdp-session.json"
 CDP_WAIT_SEC = 60
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_PROFILE = SKILL_DIR / "profiles" / "chrome"
+
+
+def _workspace_root() -> Path:
+    """运行时工作空间根：cwd 含 .agents 时用 cwd；否则沿 SKILL_DIR 向上找
+    含 .agents 的工作空间；都没有时回退 cwd。"""
+    cwd = Path.cwd()
+    if (cwd / ".agents").is_dir():
+        return cwd
+    cur = SKILL_DIR
+    for _ in range(4):
+        if (cur / ".agents").is_dir():
+            return cur
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return cwd
+
+
+# 浏览器登录态（环境信息，非产物，不入 git）：.agents/.profiles/<skill名>/chrome
+DEFAULT_PROFILE = _workspace_root() / ".agents" / ".profiles" / "auto-browser-redbook" / "chrome"
 
 
 def _session_path(profile_dir: Path) -> Path:

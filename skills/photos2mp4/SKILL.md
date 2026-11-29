@@ -4,7 +4,7 @@ description: 将批量图片与背景音乐合成为 MP4 幻灯片视频：图�
 compatibility: 用 uv 运行（uv run，脚本头部 PEP 723 声明依赖：python-pptx + pywin32(仅 Windows) + mutagen；photo_order.py 仅需 Pillow）；export / list-transitions 实测需 Windows + Microsoft PowerPoint 2010+；无 uv 且已装齐依赖时也可直接 python 运行。
 metadata:
   author: AI-Redfish
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # photos2mp4 — 批量图片 + 背景音乐 → MP4 视频
@@ -53,13 +53,14 @@ metadata:
   **不要**假设当前工作目录就是 skill 目录
 - **产物（PPTX/MP4）一律不写入 skill 所在仓库**：
   - 未指定 `--output` 时，脚本自动写入默认产物目录
-    **`<桌面>/photos2mp4_output/`**（时间戳命名；export 缺省为 `<pptx同名>.mp4`）
+    **`<运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/`**（时间戳命名；
+    export 缺省为 `<pptx同名>.mp4`；日期目录非 git 托管，参与 15 天清理）
   - 用户可用 `PHOTOS2MP4_OUT_DIR` 环境变量重定向默认目录
   - 脚本内置守卫：目标路径位于本 skill 所在 git 仓库内时直接拒绝（退出码 2），
     并在错误信息中给出建议目录；除非用户明确要求写入仓库（此时可设
     `PHOTOS2MP4_ALLOW_REPO_OUTPUT=1` 放行），否则不要绕过守卫
 - 用户指定了仓库之外的输出路径时，按用户指定的执行
-- **产物 git 托管指定**：PPTX/MP4 为本地媒体产物，**不需要被 git 管理**；默认桌面目录与内置守卫已隔离仓库，用户要求入库时才落仓库内路径
+- **产物 git 托管指定**：PPTX/MP4 为本地媒体产物，**不需要被 git 管理**；默认日期目录与内置守卫已隔离仓库，用户要求入库时才落仓库内路径
 
 ## 0. 首次使用：环境准备（uv，零手工安装）
 
@@ -98,7 +99,7 @@ uv run <skill_dir>/pptx_video_builder.py selftest --json
    uv run <skill_dir>/pptx_video_builder.py list-transitions --json
    ```
    退出码 3 = 本机无 PowerPoint，跳过实测改用理论目录（`--no-verify`）
-5. **生成视频**（`--output` 可省略，默认写入 `<桌面>/photos2mp4_output/`）：
+5. **生成视频**（`--output` 可省略，默认写入 `<运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/`）：
    ```bash
    uv run <skill_dir>/pptx_video_builder.py all \
        --images <图片目录/文件...> \
@@ -125,7 +126,7 @@ uv run <skill_dir>/pptx_video_builder.py selftest --json
 |--------|------|------|
 | 图片来源 | 必填 | 文件/目录/通配符可混用；目录默认不递归（`--recursive` 开启）；**按文件名自然排序（img2 < img10）**，需要按内容衔接的优美顺序时先用 `photo_order.py` 生成暂存目录（§3.5）；`.webp` 会被跳过（先转 png/jpg） |
 | 照片排序 | 文件名自然排序 | 用户要求“衔接性/不突兀/按内容排序/最优顺序”时，走 §3.5 智能排序：时间聚场 → 色彩/哈希串联场景 → 暂存目录保序；有音乐审美/叙事要求时结合 `--contact-sheet-dir` 拼版人工/AI 复核微调后用 `--from-order` 回放 |
-| 输出位置 | `<桌面>/photos2mp4_output/` | 不问用户，直接用默认目录；**禁止写进 skill 所在仓库**（脚本会拦截）。用户明确指定路径时才另存 |
+| 输出位置 | `<运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/` | 不问用户，直接用默认目录；**禁止写进 skill 所在仓库**（脚本会拦截）。用户明确指定路径时才另存 |
 | 每页秒数 `--advance` | 问用户或 5.0 | **视频节奏的唯一来源**。有音乐时可按 `总时长/页数` 估算，或用 `--auto-fit-music` 自动均分 |
 | 切换效果 `--transition` | `fade` | 拿不准就用 fade；用户要"动感"选 push/wipe/zoom，要"炫"选 glitter/wheel/ripple。全表见 references/transitions.md |
 | 图片适配 `--fit` | `contain` | 尺寸不一的照片用 contain（完整显示、留边）；壁纸式铺满用 cover；尺寸完全一致可用 stretch |
@@ -137,7 +138,7 @@ uv run <skill_dir>/pptx_video_builder.py selftest --json
 1. 图片在哪（路径/目录）
 2. 每页停留多久或视频总时长（给音乐时可用 `--auto-fit-music` 免答）
 
-输出位置无需询问：默认写入 `<桌面>/photos2mp4_output/`，成功后把完整路径告诉用户即可。
+输出位置无需询问：默认写入 `<运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/`，成功后把完整路径告诉用户即可。
 
 ## 3. 逐页切换 JSON（`--transitions-json`）
 
@@ -205,7 +206,7 @@ uv run <skill_dir>/pptx_video_builder.py all --images <暂存目录> --music <�
 ## 5. 输出规范
 
 - 命令一律加 `--json`，用 stdout 的 JSON 判断结果；日志在 stderr
-- 产物默认落在 `<桌面>/photos2mp4_output/`（或 `PHOTOS2MP4_OUT_DIR` 指定目录）；
+- 产物默认落在 `<运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/`（或 `PHOTOS2MP4_OUT_DIR` 指定目录）；
   任何情况下都不得写入本 skill 所在仓库
 - 成功后向用户汇报：MP4 完整路径、（保留的）PPTX 路径、页数、每页秒数、是否含音乐、分辨率
 - 用户只要 PPTX 时，用 `build` 而非 `all`，并说明导出 MP4 的前提（Windows + PowerPoint）
@@ -224,11 +225,11 @@ uv run <skill_dir>/pptx_video_builder.py all --images <暂存目录> --music <�
 ## 6. 测试 / 演示
 
 ```bash
-# 素材与产物均生成在 <桌面>/photos2mp4_output/ 下，不污染仓库
+# 素材与产物均生成在 <运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/ 下，不污染仓库
 uv run <skill_dir>/make_test_assets.py
 uv run <skill_dir>/pptx_video_builder.py all \
-    --images <桌面>/photos2mp4_output/test_assets/images \
-    --music  <桌面>/photos2mp4_output/test_assets/bgm.wav \
+    --images <运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/test_assets/images \
+    --music  <运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/test_assets/bgm.wav \
     --transitions-json <skill_dir>/test_assets/transitions.json --json
 
 # 回归测试套件（临时文件走系统 temp，产物走 PHOTOS2MP4_OUT_DIR，均不入仓库）

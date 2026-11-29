@@ -4,7 +4,7 @@ description: Boss直聘求职者端自动化，手动触发单次执行两个任
 compatibility: Windows + 本机 Chrome + uv（PEP 723 自动装依赖）；视觉模式另需 mss/opencv/pyautogui（自动装）且单显示器主屏运行；CDP 模式需专用 Chrome profile 已保存 Boss 登录态
 metadata:
   author: agent
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # auto-browser-boss — Boss直聘求职者自动投递与自动回复
@@ -39,10 +39,10 @@ metadata:
 | FAQ 知识库（**git 托管**） | `<工作空间>/.agents/data/auto-browser-boss/faq.md`（每条目两行：`关键词: a\|b` / `回复: 文案`；# 开头行忽略） | 首次触发时 AI 与用户共建；用户可直接改文件，下次触发生效 |
 | 投递记录 | `.agents/out/YYYYMMDD/auto-browser-boss/apply-YYYYMMDD.jsonl` | 每日累积，用于当日上限判断与投递沉淀 |
 | 未匹配消息 | `.agents/out/YYYYMMDD/auto-browser-boss/unmatched-YYYYMMDD.jsonl` | 每日累积，触发结束时上报 |
-| Chrome profile | `.agents/out/auto-browser-boss/chrome-profile` | 持久登录态（不在日期目录，不参与清理） |
+| Chrome profile | `.agents/.profiles/auto-browser-boss/chrome` | 持久登录态（环境信息，非产物，不入 git，不参与 15 天清理） |
 
-- **产物 git 托管指定**：FAQ 知识库**需要被 git 管理**，落在 `.agents/data/auto-browser-boss/faq.md`（可版本化、可追溯）；其余产物（投递记录、未匹配消息、Chrome profile、`.agents/.env` 筛选配置）**不需要被 git 管理**：投递/未匹配记录输出到 `<工作空间>/.agents/out/YYYYMMDD/auto-browser-boss/`（YYYYMMDD 为当天日期；非 git 托管产物目录，由 .gitignore 忽略）；Chrome profile 与 `.agents/.env` 为持久数据，不在日期目录。用户明确指定目录时以用户为准。
-- **out 产物清理**：今日首次执行任务时检查一次 `.agents/out/` 日期目录；目录日期距今天超过 15 天提示用户可删除，用户确认后删除，AI 不自行删除；只清理日期目录，chrome-profile 等持久数据不清理。
+- **产物 git 托管指定**：FAQ 知识库**需要被 git 管理**，落在 `.agents/data/auto-browser-boss/faq.md`（可版本化、可追溯）；其余产物（投递记录、未匹配消息）**不需要被 git 管理**：输出到 `<运行时工作空间>/.agents/out/YYYYMMDD/auto-browser-boss/`（YYYYMMDD 为当天日期；非 git 托管产物目录，由 .gitignore 忽略）。Chrome profile（`.agents/.profiles/auto-browser-boss/chrome`）与键值配置（`.agents/.env`）属环境信息，非产物，不入 git，不进 out，不参与 15 天清理。用户明确指定目录时以用户为准。
+- **out 产物清理**：今日首次执行任务时检查一次 `.agents/out/` 日期目录；目录日期距今天超过 15 天提示用户可删除，用户确认后删除，AI 不自行删除；只清理日期目录，`.profiles/`、`.env` 等环境信息不清理。
 - 脚本以运行时 cwd 为工作空间根解析路径；cwd 无 `.agents/` 时以 skill 目录所在工作空间为根。
 
 ## 用法

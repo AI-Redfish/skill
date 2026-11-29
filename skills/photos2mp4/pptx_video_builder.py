@@ -250,49 +250,35 @@ def _ensure_parent(path):
 
 
 # --------------------------------------------------------------------------
-# 输出位置：默认产物目录（桌面固定文件夹）+ 本 skill 所在仓库防污染守卫
+# 输出位置：默认产物目录（运行时工作空间日期目录）+ 本 skill 所在仓库防污染守卫
 # --------------------------------------------------------------------------
 
-_OUTPUT_DIRNAME = "photos2mp4_output"
-
-
-def _desktop_dir():
-    """当前用户桌面目录；Windows 优先用已知文件夹 API（识别 OneDrive 重定向），
-    其余平台用 ~/Desktop；无法确定时返回 None。"""
-    if os.name == "nt":
-        try:
-            import ctypes
-            import uuid
-            from ctypes import wintypes
-
-            class _KNOWNFOLDERID(ctypes.Structure):
-                _fields_ = [("Data1", wintypes.DWORD),
-                            ("Data2", wintypes.WORD),
-                            ("Data3", wintypes.WORD),
-                            ("Data4", ctypes.c_ubyte * 8)]
-
-            # FOLDERID_Desktop = {B4BFCC3A-DB2C-424C-B029-7FE99A87C641}
-            _u = uuid.UUID("B4BFCC3A-DB2C-424C-B029-7FE99A87C641")
-            _fid = _KNOWNFOLDERID(_u.time_low, _u.time_mid, _u.time_hi_version,
-                                  (ctypes.c_ubyte * 8)(*_u.bytes[8:]))
-            _buf = ctypes.c_wchar_p()
-            if ctypes.windll.shell32.SHGetKnownFolderPath(
-                    ctypes.byref(_fid), 0, None, ctypes.byref(_buf)) == 0:
-                return _buf.value
-        except Exception:
-            pass
-    d = os.path.join(os.path.expanduser("~"), "Desktop")
-    return d if os.path.isdir(d) else None
+def _runtime_workspace():
+    """运行时工作空间根：cwd 含 .agents/ 时用 cwd；否则沿本脚本向上找含
+    .agents/ 的工作空间；都没有时回退 cwd。"""
+    cwd = os.getcwd()
+    if os.path.isdir(os.path.join(cwd, ".agents")):
+        return cwd
+    cur = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(4):
+        if os.path.isdir(os.path.join(cur, ".agents")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return cwd
 
 
 def default_output_root():
     """产物默认根目录。优先级：环境变量 PHOTOS2MP4_OUT_DIR >
-    <桌面>/photos2mp4_output > ~/photos2mp4_output。"""
+    <运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/（日期目录，非 git 托管，
+    参与 15 天清理）。"""
     env = os.environ.get("PHOTOS2MP4_OUT_DIR")
     if env:
         return os.path.abspath(env)
-    base = _desktop_dir() or os.path.expanduser("~")
-    return os.path.join(base, _OUTPUT_DIRNAME)
+    return os.path.join(_runtime_workspace(), ".agents", "out",
+                        time.strftime("%Y%m%d"), "photos2mp4")
 
 
 def default_output_path(ext, prefix="photos"):

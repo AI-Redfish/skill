@@ -7,8 +7,8 @@
 """
 make_test_assets.py - 生成测试素材（零依赖，纯 Python 标准库）
 
-在默认产物目录（<桌面>/photos2mp4_output，可用环境变量 PHOTOS2MP4_OUT_DIR 覆盖）
-的 test_assets/ 子目录下生成：
+在默认产物目录（<运行时工作空间>/.agents/out/YYYYMMDD/photos2mp4/，可用环境变量
+PHOTOS2MP4_OUT_DIR 覆盖）的 test_assets/ 子目录下生成：
   images/  6 张不同尺寸/颜色的 PNG（用于测试 contain/cover/stretch 与排序）
   bgm.wav  约 26 秒的简单旋律（WAV，用于测试背景音乐跨页循环）
   （transitions.json 随 skill 自带于 <skill>/test_assets/，不在此生成）
@@ -23,6 +23,7 @@ import math
 import os
 import struct
 import sys
+import time
 import wave
 import zlib
 
@@ -35,38 +36,29 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 
-def _desktop_dir():
-    """与 pptx_video_builder.py 同语义的桌面目录探测（零第三方依赖）。"""
-    if os.name == "nt":
-        try:
-            import ctypes
-            import uuid
-            from ctypes import wintypes
-
-            class _KFID(ctypes.Structure):
-                _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
-                            ("Data3", wintypes.WORD),
-                            ("Data4", ctypes.c_ubyte * 8)]
-
-            _u = uuid.UUID("B4BFCC3A-DB2C-424C-B029-7FE99A87C641")  # Desktop
-            _fid = _KFID(_u.time_low, _u.time_mid, _u.time_hi_version,
-                         (ctypes.c_ubyte * 8)(*_u.bytes[8:]))
-            _buf = ctypes.c_wchar_p()
-            if ctypes.windll.shell32.SHGetKnownFolderPath(
-                    ctypes.byref(_fid), 0, None, ctypes.byref(_buf)) == 0:
-                return _buf.value
-        except Exception:
-            pass
-    d = os.path.join(os.path.expanduser("~"), "Desktop")
-    return d if os.path.isdir(d) else None
+def _runtime_workspace():
+    """与 pptx_video_builder.py 同语义：cwd 含 .agents 时用 cwd；否则沿本脚本
+    向上找含 .agents 的工作空间；都没有时回退 cwd。"""
+    cwd = os.getcwd()
+    if os.path.isdir(os.path.join(cwd, ".agents")):
+        return cwd
+    cur = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(4):
+        if os.path.isdir(os.path.join(cur, ".agents")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return cwd
 
 
 def _output_root():
     env = os.environ.get("PHOTOS2MP4_OUT_DIR")
     if env:
         return os.path.abspath(env)
-    return os.path.join(_desktop_dir() or os.path.expanduser("~"),
-                        "photos2mp4_output")
+    return os.path.join(_runtime_workspace(), ".agents", "out",
+                        time.strftime("%Y%m%d"), "photos2mp4")
 
 
 OUT_DIR = os.path.join(_output_root(), "test_assets")

@@ -43,7 +43,7 @@ metadata:
 - `<workdir>` 是使用方运行时工作目录，通过 `--workdir` 指定，默认 cwd。
 - **产物 git 托管指定**：Skill 代码、测试、references **需要被 git 管理**，按项目约定保存。
 - 抓取数据、Markdown、运行记录、checkpoint **不需要被 git 管理**。
-  默认放 `<工作目录>/.agents/out/YYYYMMDD/auto-crawler/`（YYYYMMDD 为当天日期），由工作空间 `.gitignore` 忽略。
+  默认放 `<运行时工作空间>/.agents/out/YYYYMMDD/auto-crawler/`（YYYYMMDD 为当天日期），由工作空间 `.gitignore` 忽略。
 - **out 产物清理**：今日首次执行任务时检查一次 `.agents/out/` 日期目录；目录日期距今天超过 15 天提示用户可删除，用户确认后删除，AI 不自行删除；日期目录之外的持久数据不清理。
   用户明确指定目录时以用户为准。写敏感数据前核验忽略规则，不擅自修改既有 `.gitignore`。
 - 只接受新输出文件；脚本不覆盖任何既有文件。生成唯一文件名以避免并发冲突。

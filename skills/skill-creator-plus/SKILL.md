@@ -1,10 +1,10 @@
 ---
 name: skill-creator-plus
-description: 基于 anthropics skill-creator 的增强版 Skill 创建器（元技能）。当用户想创建、编写、开发一个新 skill，把当前对话流程沉淀为可复用的 skill，或修改、增强、评审、测试已有 skill 时使用本 skill。每次对话结束自动执行自我沉淀检查，把新经验沉淀回本 skill；并由它创建的 skill 同样内嵌沉淀自进化能力。它在官方 skill-creator 的骨架生成、评审、打包、触发评估与测试报告能力之上，增加强制质量门禁：skill 编写完成后必须先通过「机器检查 + AI 双评审」，评审置信度达到 95% 才允许进入测试；测试需要账号等环境信息时提示用户输入并保存到工作目录 .agents/.env；测试不通过则修改后重新评审，直到通过；测试通过后调用官方 skill-creator 脚本生成测试报告。产出的 skill 遵循：脚本优先 Python + uv（PEP 723）管理依赖、重复操作优先脚本化、环境信息集中存 .agents/.env。用户说「帮我写一个 skill」「创建/开发一个技能」「做一个 skill」「把这个流程做成 skill」「评审/测试这个 skill」「生成 skill 测试报告」时都应使用。
+description: 基于 anthropics skill-creator 的增强版 Skill 创建器（元技能）。当用户想创建、编写、开发一个新 skill，把当前对话流程沉淀为可复用的 skill，或修改、增强、评审、测试已有 skill 时使用本 skill。每次对话结束自动执行自我沉淀检查，把新经验沉淀回本 skill；并由它创建的 skill 同样内嵌沉淀自进化能力。它在官方 skill-creator 的骨架生成、评审、打包、触发评估与测试报告能力之上，增加强制质量门禁：skill 编写完成后必须先通过「机器检查 + AI 双评审」，评审置信度达到 95% 才允许进入测试；测试需要账号等环境信息时提示用户输入并保存到运行时工作空间 .agents/.env；测试不通过则修改后重新评审，直到通过；测试通过后调用官方 skill-creator 脚本生成测试报告。产出的 skill 遵循：脚本优先 Python + uv（PEP 723）管理依赖、重复操作优先脚本化、环境信息集中存运行时工作空间 .agents/.env（键值配置）、.agents/.profiles/<skill-name>/（浏览器登录态）、.agents/.config/<skill-name>/（结构化配置），均不入产物目录、不入 git。用户说「帮我写一个 skill」「创建/开发一个技能」「做一个 skill」「把这个流程做成 skill」「评审/测试这个 skill」「生成 skill 测试报告」时都应使用。
 compatibility: 脚本为 Python 3.9+ 纯标准库（python 直跑或 uv run 均可）；首次使用需网络安装依赖 skill（git clone 优先，备选 stdlib 下载 zip、npx skills add），安装到 <工作目录>/.agents/skills/skill-creator；可选环境变量 SKILL_CREATOR_PLUS_DEP_PATH 指定本地已有副本实现离线。
 metadata:
   author: AI-Redfish
-  version: "1.3.2"
+  version: "1.4.0"
   depends-on: anthropics/skills 的 skill-creator
 ---
 
@@ -22,7 +22,7 @@ anthropics skill-creator 的增强层，不是替代品：
 | 测试报告 benchmark / 评审页 | 官方 aggregate_benchmark + generate_review | 由 `gen_test_report.py` 统一调用 |
 | **强制门禁流程**（评审不过不测试、测试不过回评审） | 本 skill | `gate.py` 状态机，防止跳步 |
 | **机器评审清单**（结构/规范/密钥扫描/提示词工程） | 本 skill | `review_checklist.py` |
-| **产出规范**（Python + uv、.agents/.env、脚本化重复操作） | 本 skill | [references/authoring-standards.md](references/authoring-standards.md) |
+| **产出规范**（Python + uv、.agents/.env 与 .profiles/.config 环境信息、脚本化重复操作） | 本 skill | [references/authoring-standards.md](references/authoring-standards.md) |
 | **自我沉淀闭环**（每次对话结束检查沉淀回本 skill，用户确认后修改） | 本 skill | 见下方「自我沉淀闭环」章节；生成的 skill 同样内嵌 |
 | **提示词工程规范**（五段式/清晰指令/标签分离/输出模板/少样本/防幻觉） | 本 skill | [references/prompt-engineering.md](references/prompt-engineering.md) |
 
@@ -161,8 +161,10 @@ SKILL.md 模板创建。**七条硬规范**（评审门会检查）：
 2. **脚本优先 Python**：可执行逻辑放 `scripts/*.py`，自包含（头部声明用途/依赖/用法）
 3. **依赖优先 uv**：需要第三方库时用 PEP 723 内联声明（`# /// script`），`uv run` 隔离执行；
    能用标准库就用标准库
-4. **环境信息集中管理**：账号/密码/令牌等一律不写进 skill；运行时从
-   `<workdir>/.agents/.env` 读取（键名清单在需求澄清时确定），由 `env_utils.py` 统一读写
+4. **环境信息集中管理**：账号/密码/令牌等一律不写进 skill；键值配置存
+   `<运行时工作空间>/.agents/.env`（键名清单在需求澄清时确定），由 `env_utils.py` 统一读写；
+   浏览器登录态存 `.agents/.profiles/<skill-name>/chrome`，结构化配置存
+   `.agents/.config/<skill-name>/`；三者均属环境信息，非产物：不入 git、不进 out、不参与 15 天清理
 5. **重复操作脚本化**：同一逻辑预计出现 ≥2 次、固定多步序列、可客观验证的转换 → 写成脚本，
    AI 只负责调用与解释，不做重复搬运
 6. **提示词工程写法**：SKILL.md 按五段式架构组织（角色/背景/规则/格式/示例），
@@ -174,7 +176,7 @@ SKILL.md 模板创建。**七条硬规范**（评审门会检查）：
    中间产物收进专门子目录、不复述过程日志；缺失为 error 级问题
 8. **产物 git 托管指定与 out 清理**：SKILL.md 必须在「路径与输出位置约定」中逐类指定产物是否需要被
    git 管理：需要入库的按项目约定落盘；不需要入库的（下载内容、总结、报告、录屏、
-   运行数据等）统一输出到 `<工作目录>/.agents/out/YYYYMMDD/<skill-name>/`（YYYYMMDD 为当天日期；
+   运行数据等）统一输出到 `<运行时工作空间>/.agents/out/YYYYMMDD/<skill-name>/`（YYYYMMDD 为当天日期；
    非 git 托管产物目录，由 .gitignore 忽略）；并内嵌 out 清理规则：今日首次任务后检查
    `.agents/out/` 下日期目录，超过 15 天提示用户可删，用户确认后删除，AI 不自行删除；缺失为
    error 级问题（模板见 references/authoring-standards.md）

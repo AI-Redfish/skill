@@ -1,10 +1,10 @@
 # 配置格式
 
-配置文件：`<workdir>/.agents/out/work-experience-accumulate/config.json`。
+配置文件：`<workdir>/.agents/.config/work-experience-accumulate/config.json`（结构化配置属环境信息，非产物，不入 git）。
 
 `collect` 与 `dingtalk-preview` 支持可选 `--start/--end`（RFC3339 含时区，必须同时提供且 start 早于 end）：定时采集失败后对同一历史窗口补采。不传时用默认回溯窗口，行为不变。
 
-账号、密码和令牌不写入此文件。敏感值放在 `<workdir>/.agents/.env`，键名由外部适配器约定。
+账号、密码和令牌不写入此文件。敏感值放在 `<运行时工作空间>/.agents/.env`（键值配置，环境信息），键名由外部适配器约定。
 
 ## 采集窗口与定时
 

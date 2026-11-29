@@ -20,8 +20,10 @@ SKILL.md 的写法遵循提示词工程规范
 └── README.md           # 面向开发者的说明（可选但推荐）
 ```
 
-产物（生成的文件）默认写入**skill 目录之外**（如桌面/用户指定目录），不要污染仓库；
-确需写工作目录时放 `.agents/out/YYYYMMDD/<skill-name>/`（日期目录规范见下文「输出产物 git 托管指定」）并声明。
+产物（生成的文件）默认写入**运行时工作空间的日期产物目录**
+`<运行时工作空间>/.agents/out/YYYYMMDD/<skill-name>/`（非 git 托管，参与 15 天清理），
+不要污染仓库或桌面；确需写到其他位置时按用户指定目录并声明
+（规范见下文「输出产物 git 托管指定」）。
 
 ## 双闭环规则（必须内嵌到生成的 skill，error 级强制）
 
@@ -83,23 +85,33 @@ SKILL.md 的写法遵循提示词工程规范
 ## 输出产物 git 托管指定（必须内嵌到生成的 skill，error 级强制）
 
 生成的 skill 必须在「路径与输出位置约定」章节逐类指定产物是否需要被 git 管理，并内嵌 out
-产物清理规则（`review_checklist.py` 的 `body.output_git_policy` 与 `body.output_cleanup` 为
+产物清理规则（`review_checklist.py` 的 `body.output_git_policy`、`body.output_cleanup`
+与 `body.env_info_policy` 为
 error 级检查）：
 
 ```markdown
 - **产物 git 托管指定**：<产物类别 A>**需要被 git 管理**，按项目约定落盘；
   <产物类别 B>**不需要被 git 管理**（下载内容/总结/报告/录屏/运行数据等），
-  统一输出到 `<工作目录>/.agents/out/YYYYMMDD/<skill-name>/`（YYYYMMDD 为当天日期；
+  统一输出到 `<运行时工作空间>/.agents/out/YYYYMMDD/<skill-name>/`（YYYYMMDD 为当天日期；
   非 git 托管产物目录，由 .gitignore 忽略）；用户明确指定目录时以用户为准。
+- **环境信息指定**：<浏览器登录态>存 `<运行时工作空间>/.agents/.profiles/<skill-name>/chrome`；
+  <结构化配置>存 `<运行时工作空间>/.agents/.config/<skill-name>/config.json`；
+  键值配置存 `<运行时工作空间>/.agents/.env`。环境信息不属于产物：不入 git、
+  不进 `.agents/out/`、不参与 15 天清理；首次执行时检查工作空间 .gitignore 是否
+  补齐 `.agents/.env`、`.agents/.profiles/`、`.agents/.config/` 忽略规则。
 - **out 产物清理**：今日首次执行任务完成后检查一次 `.agents/out/` 下的日期目录；
   目录日期距今天超过 15 天时提示用户可删除，用户确认后才删除，AI 不自行删除；
-  只检查日期目录，日期目录之外的持久数据（如浏览器登录态）不清理。
+  只检查日期目录，`.profiles/`、`.config/`、`.env` 等环境信息不清理。
 ```
 
 规则：需要入库的产物（代码修改、技术文档、SQL 变更等）不在 `.agents/out/` 下；
 不需要入库的产物一律进 `.agents/out/YYYYMMDD/<skill-name>/`，不写业务仓库。
-工作空间位于 git 仓库内时，宿主初始化流程会自动在工作空间根 `.gitignore`
-补 `.agents/out/` 忽略规则。
+环境信息（`.agents/.env`、`.agents/.profiles/<skill-name>/`、
+`.agents/.config/<skill-name>/`）不属于产物：不入 git、不进 out、不参与 15 天清理，
+文档须标注「环境信息，非产物」。
+工作空间位于 git 仓库内时，首次执行前检查工作空间根 `.gitignore` 是否补齐
+`.agents/out/`、`.agents/.env`、`.agents/.profiles/`、`.agents/.config/` 忽略规则，
+缺则提示用户补齐。
 
 ## 自我沉淀闭环（必须内嵌到生成的 skill，error 级强制）
 

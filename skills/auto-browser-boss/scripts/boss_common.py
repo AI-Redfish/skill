@@ -44,10 +44,10 @@ def workspace_root() -> Path:
     raise SystemExit("未找到工作空间根（无 .agents/ 目录），请在工作空间内运行")
 
 
-def out_dir(sub: str = "") -> Path:
-    d = workspace_root() / ".agents" / "out" / "auto-browser-boss"
-    if sub:
-        d = d / sub
+def profiles_dir() -> Path:
+    """浏览器登录态目录（环境信息，非产物，不入 git）：
+    .agents/.profiles/auto-browser-boss/chrome。"""
+    d = workspace_root() / ".agents" / ".profiles" / "auto-browser-boss" / "chrome"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -129,7 +129,7 @@ def start_chrome(profile: Path | None = None) -> bool:
         return False  # 已在运行
     except Exception:
         pass
-    profile = profile or out_dir() / "chrome-profile"
+    profile = profile or profiles_dir()
     profile.mkdir(parents=True, exist_ok=True)
     cmd = [
         chrome_cmd(),

@@ -108,7 +108,8 @@ async (wantPage) => {
 def parse_args(argv: list[str]) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="B 站单篇视频沉淀")
     ap.add_argument("--url", help="视频页链接（https://www.bilibili.com/video/BV...）")
-    ap.add_argument("--out", default=None, help="输出根目录（默认 <cwd>/clips）")
+    ap.add_argument("--out", default=None,
+                    help="输出根目录（默认 <cwd>/.agents/out/<当天日期>/auto-browser-bilibili/clips）")
     ap.add_argument("--page", type=int, default=1, help="分P 页码（默认 1）")
     ap.add_argument("--port", type=int, default=9341, help="CDP 调试端口（默认 9341）")
     ap.add_argument("--timeout", type=int, default=DOWNLOAD_TIMEOUT_SEC,

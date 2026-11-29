@@ -4,7 +4,7 @@ description: auto-browser 自动化系列之小红书（RedNote）笔记沉淀�
 compatibility: Windows 10/11；本机已装 Chrome（Edge 备选）；Python 3.10+；脚本经 uv run 运行并按 PEP 723 自动隔离安装 playwright（无需 playwright install 浏览器）；无需 ffmpeg（小红书视频为单流，不分离音轨）。
 metadata:
   author: AI-Redfish
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # auto-browser-redbook — 小红书笔记沉淀（真实浏览器 + CDP 附着）
@@ -64,7 +64,7 @@ pip install uv    # 或 winget install astral-sh.uv
 
 ## 流程
 
-### 1. 确保浏览器会话（登录态持久化在 skill 的 profiles/chrome）
+### 1. 确保浏览器会话（登录态持久化在 `<运行时工作空间>/.agents/.profiles/auto-browser-redbook/chrome`，环境信息非产物，不入 git）
 
 ```bash
 uv run scripts/browser_session.py ensure            # 默认端口 9342
@@ -81,7 +81,7 @@ uv run scripts/redbook_clip.py --tab <标题或URL子串>                 # 抓�
 uv run scripts/redbook_clip.py --list                               # 列出已开标签页
 ```
 
-- `--out` 默认 `<当前目录>/.agents/out/YYYYMMDD/auto-browser-redbook/clips`（非 git 托管产物目录）；输出结构 `<out>/RedNote/<YYYYMMDD>/<标题>-<NN>/`
+- `--out` 默认 `<运行时工作空间>/.agents/out/YYYYMMDD/auto-browser-redbook/clips`（非 git 托管产物目录）；输出结构 `<out>/RedNote/<YYYYMMDD>/<标题>-<NN>/`
 - 成功输出 JSON（stdout）：status/dir/files/failures；失败退出码 2
 
 ### 3. 校验结果
@@ -131,7 +131,7 @@ title / author / url / captured_at / path / tags
 5. **本 skill 针对性约束**：交付物只有沉淀条目目录（note.md + 媒体文件，
    含诊断用的 dump-video.json）；无其他中间产物落盘。
 
-- **产物 git 托管指定**：沉淀条目（note.md 与媒体文件）不需要被 git 管理，默认输出 `<当前目录>/.agents/out/YYYYMMDD/auto-browser-redbook/clips/`（YYYYMMDD 为当天日期）；用户明确指定目录时以用户为准。
+- **产物 git 托管指定**：沉淀条目（note.md 与媒体文件）不需要被 git 管理，默认输出 `<运行时工作空间>/.agents/out/YYYYMMDD/auto-browser-redbook/clips/`（YYYYMMDD 为当天日期）；用户明确指定目录时以用户为准。
 - **out 产物清理**：今日首次执行任务时检查一次 `.agents/out/` 日期目录；目录日期距今天超过 15 天提示用户可删除，用户确认后删除，AI 不自行删除；日期目录之外的持久数据不清理。
 ## 已知坑（实战踩过，勿重踩）
 
@@ -141,7 +141,8 @@ title / author / url / captured_at / path / tags
    等待至多 15s，并校验水合出的笔记与链接一致（`wrongNote` 即拒绝保存，
    宁可不存也不存成别的文章）。
 3. **Chrome 136+**：默认 profile 下 `--remote-debugging-port` 被静默禁用；
-   必须独立 `--user-data-dir`（browser_session.py 已用 skill 内 profiles/chrome）。
+   必须独立 `--user-data-dir`（browser_session.py 已用工作空间
+   `.agents/.profiles/auto-browser-redbook/chrome`）。
 4. **http 直链**：Chrome 拦截明文 http 下载，统一升级 https（脚本已内置；
    小红书 CDN 支持 https）。
 5. **视频流多代结构**：新版为 EF4(mp4 含音轨)/EF5(fmp4)，旧版 h264/h265/av1，

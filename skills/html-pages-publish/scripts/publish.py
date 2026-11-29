@@ -37,6 +37,27 @@ import urllib.request
 from pathlib import Path
 
 CONFIG_NAME = "config.json"
+CONFIG_SUBDIR = "html-pages-publish"
+
+
+def default_config_path():
+    """配置文件默认路径（环境信息，非产物，不入 git）：
+    <运行时工作空间>/.agents/.config/html-pages-publish/config.json。
+    运行时工作空间解析：cwd 含 .agents 时用 cwd；否则沿本脚本向上找含
+    .agents 的工作空间；都没有时回退 cwd。可用 --config 覆盖。"""
+    def _path(root):
+        return root / ".agents" / ".config" / CONFIG_SUBDIR / CONFIG_NAME
+    cwd = Path.cwd()
+    if (cwd / ".agents").is_dir():
+        return _path(cwd)
+    cur = Path(__file__).resolve().parent
+    for _ in range(5):
+        if (cur / ".agents").is_dir():
+            return _path(cur)
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return _path(cwd)
 
 PROVIDER_URL_TEMPLATES = {
     # provider: (站点根 URL 模板, 说明)
@@ -124,6 +145,7 @@ def load_config(config_path):
 
 
 def save_config(config_path, cfg):
+    config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text(
         json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -431,8 +453,8 @@ def agentr_flow(args, cfg):
 def main():
     ap = argparse.ArgumentParser(
         description="同步本地 HTML 页面到 git 仓库并输出 Pages 访问地址")
-    ap.add_argument("--config", default=str(Path(__file__).parent / CONFIG_NAME),
-                    help="配置文件路径（默认 skill scripts 目录下 config.json）")
+    ap.add_argument("--config", default=None,
+                    help="配置文件路径（默认 <运行时工作空间>/.agents/.config/html-pages-publish/config.json，环境信息不入 git）")
     ap.add_argument("--init", action="store_true", help="生成配置模板并克隆仓库")
     ap.add_argument("--repo-url", help="部署仓库地址（--init 时必填）")
     ap.add_argument("--provider", choices=list(PROVIDER_URL_TEMPLATES) + ["agentr-pages"],
@@ -450,7 +472,7 @@ def main():
     ap.add_argument("--message", help="自定义提交信息")
     args = ap.parse_args()
 
-    config_path = Path(args.config)
+    config_path = Path(args.config) if args.config else default_config_path()
     check_git()
 
     # ---------- init ----------
