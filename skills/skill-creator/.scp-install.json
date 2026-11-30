@@ -1,8 +1,8 @@
 {
   "managed_by": "skill-creator-plus",
-  "repo": "https://github.com/anthropics/skills",
+  "repo": "https://github.com/AI-Redfish/skill.git",
   "ref": "main",
   "method": "git",
-  "commit": "2c5958ecac7cee2b583967a2c4981d0f4a75c579",
-  "installed_at": "2026-11-10T20:57:40+0800"
+  "commit": "5e1eef0c1dc3865d9a51f5ddb28a6237b4a79f3a",
+  "installed_at": "2026-11-30T19:53:11+0800"
 }
