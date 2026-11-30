@@ -9,7 +9,7 @@
 |---|---|---|---|
 | 脚本单测 | scripts/*.py | `tests/test_*.py`（unittest 即可，纯标准库；`python -m unittest discover -s tests`） | 有脚本就必须有 |
 | 端到端 | 完整 skill 流程 | 模拟用户 prompt 走完整工作流，产物存 `outputs/` | 必须（≥2 例） |
-| 触发测试 | description | 正向应触发 + 负向不应触发用例；有官方 `eval` 能力且环境有 claude CLI 时用 `run_eval.py`，否则人工模拟 | 必须（≥4 例：2 正 2 负） |
+| 触发测试 | description | 正向应触发 + 负向不应触发用例；默认人工模拟；确需 CLI 自动化时用 PI（`pi -p`），不使用 claude CLI（本环境约束） | 必须（≥4 例：2 正 2 负） |
 | 基准对比 | 有无 skill 差异 | with_skill vs without_skill 双跑 | 推荐（报告更有说服力） |
 
 用例来源：需求澄清阶段收集的用户说法 + review-guide 的负向/边界清单。
@@ -96,7 +96,10 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
 
 - 生成 ≥8 条 query：一半应触发（覆盖不同说法/口语/未点名场景），一半不应触发
   （**近邻负例**：关键词相近但该 skill 不该接的场景，不要用明显无关的凑数）
-- 有官方 `eval` 能力且有 claude CLI：`cd <dep> && python -m scripts.run_eval --eval-set <json> --skill-path <target>`
+- 默认人工模拟（本环境约束 2026-11-30：不使用 claude CLI；官方 `run_eval.py` 硬编码 `claude -p`，不改官方依赖脚本）
+- 确需 CLI 自动化时用 PI 非交互模式替代（已实测）：
+  `pi -p --no-tools --no-session --provider "$PI_PROVIDER" --model "$PI_MODEL" "<query> 是否应触发 <skill-name>？只答 是/否"`
+  逐条跑正/负例并统计触发率（正向 ≥85%、负向 100% 不触发）；pi 会话内已有 `PI_PROVIDER`/`PI_MODEL` 环境变量，缺失或报 403 INSUFFICIENT_BALANCE 时先 `pi auth check` 确认 provider/model 与账户余额，仍不可用则退回人工模拟
 - 结果并入 workspace；触发率不达标 → 属于评审问题：`test-fail` 退回，
   按 review-guide 清单 A 改 description 后重走评审
 

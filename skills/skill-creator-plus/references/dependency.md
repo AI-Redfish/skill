@@ -70,12 +70,13 @@ installed_at`）。`ensure_dependency.py` 据此决定是否更新：
 
 ```bash
 cd <dep> && python -m scripts.aggregate_benchmark <dir> --skill-name <name>
-cd <dep> && python -m scripts.run_eval --eval-set <json> --skill-path <path>   # 需 claude CLI
+cd <dep> && python -m scripts.run_eval --eval-set <json> --skill-path <path>   # 依赖 claude CLI；本环境不使用，CLI 评测改走 PI（见 testing-guide §4）
 python <dep>/eval-viewer/generate_review.py <workspace> --static out.html      # 独立入口，任意 cwd
 ```
 
 - `run_eval.py` / `improve_description.py` / `run_loop.py` 依赖 `claude -p`（Claude Code CLI
-  登录态），无 CLI 环境直接走降级，不要反复重试
+  登录态）。本环境约束（2026-11-30）：不使用 claude CLI；确需 CLI 自动化时用 PI（`pi -p`，
+  见 testing-guide §4），默认人工模拟降级，不要反复重试
 - `quick_validate.py` 依赖 PyYAML：无该包时用 `uv run --with pyyaml python -m scripts.quick_validate ...`
 - `generate_review.py` 交互模式会起本地服务并开浏览器；Agent 环境一律加 `--static`
 

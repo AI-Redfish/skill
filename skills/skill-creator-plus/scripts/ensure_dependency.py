@@ -57,8 +57,8 @@ CAPABILITY_FILES = {
     "init": "scripts/init_skill.py",                 # 旧版：骨架生成（新版已移除）
     "package": "scripts/package_skill.py",           # 打包 .zip/.skill
     "check_artifacts": "scripts/check_artifacts.py", # 旧版：产物校验
-    "eval": "scripts/run_eval.py",                   # 触发评估（需 claude CLI）
-    "improve": "scripts/improve_description.py",     # 描述优化（需 claude CLI）
+    "eval": "scripts/run_eval.py",                   # 触发评估（官方脚本依赖 claude CLI，本环境改走 PI/人工模拟）
+    "improve": "scripts/improve_description.py",     # 描述优化（官方脚本依赖 claude CLI，本环境不使用）
     "loop": "scripts/run_loop.py",                   # eval+improve 循环
     "loop_report": "scripts/generate_report.py",     # run_loop 输出转 HTML
     "benchmark": "scripts/aggregate_benchmark.py",   # 汇总 grading.json 基准
