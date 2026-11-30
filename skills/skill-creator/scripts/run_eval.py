@@ -2,33 +2,116 @@
 """Run trigger evaluation for a skill description using the configured Pi CLI.
 
 Each query runs in an isolated temporary project with the skill discoverable at
-.agents/skills/<name>. A trigger is recorded only when Pi actually reads the
-skill instructions; Claude CLI is not used.
+``.agents/skills/<name>``; Pi only loads project-local skills for a project it
+trusts, so ``--approve`` is passed automatically. A trigger is recorded only
+when Pi actually reads that ``SKILL.md`` — the ``read`` tool call in the JSON
+event stream — never from what the answer claims.
+
+The description under test is what the model sees: when a skill directory is
+given it is copied as is and its frontmatter ``description`` is replaced with
+the one being evaluated (``--description``, or each iteration's proposal when
+``run_loop.py`` drives the loop).
+
+Runs that time out or fail are not silent "non-triggers": they are reported on
+stderr as they happen, excluded from the trigger rate, and counted in the
+``errors`` field of each result. A query with no completed run cannot pass.
+Claude CLI is not used; the process plumbing lives in ``scripts.pi_cli``.
 """
 
 import argparse
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.utils import parse_skill_md
+from scripts import pi_cli
+from scripts.utils import configure_stdio, parse_frontmatter, parse_skill_md, replace_frontmatter_description
+
+#: Pi only loads project-local skills for a project it trusts.
+EVAL_FLAGS = ("--approve",)
 
 
 def find_project_root() -> Path:
     """Return the Git root, without probing/creating a host-specific directory."""
+    import subprocess
+
     current = Path.cwd()
     result = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"], cwd=current,
-        capture_output=True, text=True, check=False,
+        capture_output=True, check=False,
     )
     if result.returncode == 0 and result.stdout.strip():
-        return Path(result.stdout.strip())
+        return Path(result.stdout.decode("utf-8", errors="replace").strip())
     return current
+
+
+@dataclass
+class QueryOutcome:
+    """Result of running one query once."""
+
+    triggered: bool
+    #: Set when the run did not complete cleanly (timeout, lost pipe, model error).
+    error: str | None = None
+    elapsed: float = 0.0
+
+
+def _normalized(path: Path) -> str:
+    try:
+        return os.path.normcase(str(path.resolve()))
+    except (OSError, ValueError):
+        return os.path.normcase(str(path))
+
+
+def skill_read_detected(events, skill_file, workdir) -> bool:
+    """True when an event shows a ``read`` of ``skill_file`` (absolute, or relative to ``workdir``)."""
+    target = _normalized(Path(skill_file))
+    for event in events:
+        if not isinstance(event, dict) or event.get("type") != "tool_execution_start":
+            continue
+        if event.get("toolName") not in ("read", "Read"):
+            continue
+        args = event.get("args")
+        raw_path = args.get("path") or args.get("file_path") if isinstance(args, dict) else None
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            continue
+        candidate = Path(raw_path)
+        if not candidate.is_absolute():
+            candidate = Path(workdir) / candidate
+        if _normalized(candidate) == target:
+            return True
+    return False
+
+
+def stage_skill(skill_dir: Path, skill_name: str, description: str, skill_source=None) -> None:
+    """Materialise the skill under test at ``skill_dir`` with ``description`` in its frontmatter.
+
+    With a ``skill_source`` (SKILL.md or its directory) the whole skill is
+    copied so references and scripts are available; without one, a stub
+    SKILL.md is written from the description alone.
+    """
+    skill_dir.mkdir(parents=True)
+    source = Path(skill_source) if skill_source else None
+    if source is None:
+        indented_desc = "\n  ".join(description.split("\n"))
+        (skill_dir / "SKILL.md").write_bytes(
+            f"---\nname: {skill_name}\ndescription: |\n  {indented_desc}\n---\n".encode("utf-8")
+        )
+        return
+    source_dir = source if source.is_dir() else source.parent
+    shutil.copytree(
+        source_dir, skill_dir, dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
+    )
+    skill_file = skill_dir / "SKILL.md"
+    # Bytes in, bytes out: text mode would translate LF files to CRLF on Windows.
+    raw = skill_file.read_bytes()
+    _, current = parse_frontmatter(raw.decode("utf-8-sig"))
+    if current != description:
+        skill_file.write_bytes(replace_frontmatter_description(raw.decode("utf-8-sig"), description).encode("utf-8"))
 
 
 def run_single_query(
@@ -38,80 +121,35 @@ def run_single_query(
     timeout: int,
     project_root: str,
     model: str | None = None,
-) -> bool:
-    """Run a query with the configured Pi CLI and detect an actual skill read."""
+    skill_source=None,
+) -> QueryOutcome:
+    """Run a query against the staged skill in a disposable project and detect a real skill read."""
     workdir = Path(tempfile.mkdtemp(prefix="skill-creator-eval-"))
-    skill_dir = workdir / ".agents" / "skills" / skill_name
-    skill_dir.mkdir(parents=True)
-    # run_eval passes the tested skill path via the environment so this worker
-    # can copy the complete skill (including references/scripts) into isolation.
-    source_file_text = os.environ.get("SKILL_CREATOR_EVAL_SKILL_FILE")
-    if source_file_text:
-        shutil.copytree(Path(source_file_text).parent, skill_dir, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"))
-    else:
-        indented_desc = "\n  ".join(skill_description.split("\n"))
-        (skill_dir / "SKILL.md").write_text(
-            f"---\nname: {skill_name}\ndescription: |\n  {indented_desc}\n---\n",
-            encoding="utf-8",
-        )
-
     try:
-        pi = shutil.which("pi") or shutil.which("pi.cmd")
-        if not pi:
-            raise RuntimeError("Pi CLI not found; trigger evaluation requires the configured Pi runtime")
-        cmd = [pi, "--no-session", "--no-mcp", "--approve", "--mode", "json", "--print", query]
-        if model:
-            cmd.extend(["--model", model])
-        env = os.environ.copy()
-        env.pop("CLAUDECODE", None)
-        env["PYTHONUTF8"] = "1"
-        argv = subprocess.list2cmdline(cmd) if os.name == "nt" else cmd
-        process = subprocess.Popen(
-            argv,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            cwd=workdir,
-            env=env,
-            shell=os.name == "nt",
-        )
-        try:
-            stdout, _ = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            # Windows: the .cmd wrapper spawns node as a child; kill the tree.
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
-                               capture_output=True, check=False)
-            process.kill()
-            process.wait()
-            return False
-        output = stdout.decode("utf-8", errors="replace")
-        skill_file = os.path.normcase(str((skill_dir / "SKILL.md").resolve()))
-        for line in output.splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if event.get("type") != "tool_execution_start":
-                continue
-            if event.get("toolName") not in {"read", "Read"}:
-                continue
-            args = event.get("args", {})
-            raw_path = args.get("path") or args.get("file_path") or ""
-            candidate = Path(raw_path)
-            if not candidate.is_absolute():
-                candidate = workdir / candidate
-            try:
-                normalized = os.path.normcase(str(candidate.resolve()))
-            except (OSError, ValueError):
-                normalized = os.path.normcase(str(raw_path))
-            if normalized == skill_file:
-                return True
-        return False
-    except subprocess.TimeoutExpired:
-        return False
+        skill_dir = workdir / ".agents" / "skills" / skill_name
+        stage_skill(skill_dir, skill_name, skill_description, skill_source)
+        result = pi_cli.run_pi(prompt=query, cwd=workdir, model=model, flags=EVAL_FLAGS, timeout=timeout)
+        triggered = skill_read_detected(result.events, skill_dir / "SKILL.md", workdir)
+        return QueryOutcome(triggered=triggered, error=_run_error(result, triggered), elapsed=result.elapsed)
+    except Exception as exc:  # noqa: BLE001 - a failed run must still become a data point
+        return QueryOutcome(triggered=False, error=f"{type(exc).__name__}: {exc}")
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+def _run_error(result: pi_cli.PiResult, triggered: bool) -> str | None:
+    """Describe why a run did not complete cleanly, or ``None`` when it did."""
+    if result.timed_out:
+        return "timed out" if not triggered else None
+    if result.output_lost:
+        return "stdout pipe lost: " + ("; ".join(result.read_errors) or "unknown reason")
+    if not result.events:
+        detail = result.stderr.strip()[-300:] or "no stderr"
+        return f"no events (exit code {result.returncode}); stderr: {detail}"
+    details = pi_cli.error_details(result.events)
+    if details and not triggered:
+        return "; ".join(details)
+    return None
 
 
 def run_eval(
@@ -124,54 +162,57 @@ def run_eval(
     runs_per_query: int = 1,
     trigger_threshold: float = 0.5,
     model: str | None = None,
+    skill_source=None,
+    worker=None,
 ) -> dict:
-    """Run the full eval set and return results."""
-    results = []
+    """Run the full eval set and return results.
 
-    with ProcessPoolExecutor(max_workers=num_workers) as executor:
-        future_to_info = {}
+    ``worker`` replaces :func:`run_single_query` (tests inject a fake); it then
+    runs on threads because it does not need to be picklable.
+    """
+    outcomes: dict[str, list[QueryOutcome]] = {item["query"]: [] for item in eval_set}
+    call = worker or run_single_query
+    executor: Executor = (
+        ProcessPoolExecutor(max_workers=max(1, num_workers)) if worker is None
+        else ThreadPoolExecutor(max_workers=max(1, num_workers))
+    )
+    with executor as pool:
+        future_to_query = {}
         for item in eval_set:
-            for run_idx in range(runs_per_query):
-                future = executor.submit(
-                    run_single_query,
-                    item["query"],
-                    skill_name,
-                    description,
-                    timeout,
-                    str(project_root),
-                    model,
+            for _ in range(runs_per_query):
+                future = pool.submit(
+                    call, item["query"], skill_name, description, timeout, str(project_root), model, skill_source,
                 )
-                future_to_info[future] = (item, run_idx)
-
-        query_triggers: dict[str, list[bool]] = {}
-        query_items: dict[str, dict] = {}
-        for future in as_completed(future_to_info):
-            item, _ = future_to_info[future]
-            query = item["query"]
-            query_items[query] = item
-            if query not in query_triggers:
-                query_triggers[query] = []
+                future_to_query[future] = item["query"]
+        for future in as_completed(future_to_query):
+            query = future_to_query[future]
             try:
-                query_triggers[query].append(future.result())
-            except Exception as e:
-                print(f"Warning: query failed: {e}", file=sys.stderr)
-                query_triggers[query].append(False)
+                outcome = future.result()
+            except Exception as exc:  # noqa: BLE001 - keep the other runs
+                outcome = QueryOutcome(triggered=False, error=f"worker crashed: {type(exc).__name__}: {exc}")
+            if outcome.error and not outcome.triggered:
+                print(f"Warning: run did not complete for {query[:60]!r}: {outcome.error}", file=sys.stderr)
+            outcomes[query].append(outcome)
 
-    for query, triggers in query_triggers.items():
-        item = query_items[query]
-        trigger_rate = sum(triggers) / len(triggers)
+    results = []
+    for item in eval_set:
+        runs = outcomes[item["query"]]
+        counted = [run for run in runs if not run.error]
+        triggers = sum(run.triggered for run in counted)
+        trigger_rate = triggers / len(counted) if counted else 0.0
         should_trigger = item["should_trigger"]
-        if should_trigger:
-            did_pass = trigger_rate >= trigger_threshold
-        else:
-            did_pass = trigger_rate < trigger_threshold
+        did_pass = bool(counted) and (
+            trigger_rate >= trigger_threshold if should_trigger else trigger_rate < trigger_threshold
+        )
         results.append({
-            "query": query,
+            "query": item["query"],
             "should_trigger": should_trigger,
             "trigger_rate": trigger_rate,
-            "triggers": sum(triggers),
-            "runs": len(triggers),
+            "triggers": triggers,
+            "runs": len(counted),
+            "errors": len(runs) - len(counted),
             "pass": did_pass,
+            "elapsed_seconds": round(sum(run.elapsed for run in runs), 1),
         })
 
     passed = sum(1 for r in results if r["pass"])
@@ -185,6 +226,7 @@ def run_eval(
             "total": total,
             "passed": passed,
             "failed": total - passed,
+            "errors": sum(r["errors"] for r in results),
         },
     }
 
@@ -193,45 +235,41 @@ def main():
     parser = argparse.ArgumentParser(description="Run trigger evaluation for a skill description")
     parser.add_argument("--eval-set", required=True, help="Path to eval set JSON file")
     parser.add_argument("--skill-path", required=True, help="Path to skill directory")
-    parser.add_argument("--description", default=None, help="Override description to test")
-    parser.add_argument("--num-workers", type=int, default=10, help="Number of parallel workers")
-    parser.add_argument("--timeout", type=int, default=30, help="Timeout per query in seconds")
+    parser.add_argument("--description", default=None, help="Override description to test (replaces the frontmatter of the staged skill)")
+    parser.add_argument("--num-workers", type=int, default=4, help="Parallel runs; lower it on rate-limited plans")
+    parser.add_argument("--timeout", type=int, default=180, help="Timeout per run in seconds")
     parser.add_argument("--runs-per-query", type=int, default=3, help="Number of runs per query")
     parser.add_argument("--trigger-threshold", type=float, default=0.5, help="Trigger rate threshold")
-    parser.add_argument("--model", default=None, help="Model to use for claude -p (default: user's configured model)")
+    parser.add_argument("--model", default=None, help="Model for Pi (provider/id); default: Pi's configured model")
     parser.add_argument("--verbose", action="store_true", help="Print progress to stderr")
     args = parser.parse_args()
+    configure_stdio()
 
-    eval_set = json.loads(Path(args.eval_set).read_text())
+    eval_set = json.loads(Path(args.eval_set).read_text(encoding="utf-8"))
     skill_path = Path(args.skill_path)
 
     if not (skill_path / "SKILL.md").exists():
         print(f"Error: No SKILL.md found at {skill_path}", file=sys.stderr)
         sys.exit(1)
 
-    name, original_description, content = parse_skill_md(skill_path)
+    name, original_description, _ = parse_skill_md(skill_path)
     description = args.description or original_description
-    project_root = find_project_root()
 
     if args.verbose:
         print(f"Evaluating: {description}", file=sys.stderr)
 
-    # Workers copy the complete skill into an isolated temp project for each query.
-    os.environ["SKILL_CREATOR_EVAL_SKILL_FILE"] = str((skill_path / "SKILL.md").resolve())
-    try:
-        output = run_eval(
-            eval_set=eval_set,
-            skill_name=name,
-            description=description,
-            num_workers=args.num_workers,
-            timeout=args.timeout,
-            project_root=project_root,
-            runs_per_query=args.runs_per_query,
-            trigger_threshold=args.trigger_threshold,
-            model=args.model,
-        )
-    finally:
-        os.environ.pop("SKILL_CREATOR_EVAL_SKILL_FILE", None)
+    output = run_eval(
+        eval_set=eval_set,
+        skill_name=name,
+        description=description,
+        num_workers=args.num_workers,
+        timeout=args.timeout,
+        project_root=find_project_root(),
+        runs_per_query=args.runs_per_query,
+        trigger_threshold=args.trigger_threshold,
+        model=args.model,
+        skill_source=skill_path,
+    )
 
     if args.verbose:
         summary = output["summary"]
@@ -239,8 +277,17 @@ def main():
         for r in output["results"]:
             status = "PASS" if r["pass"] else "FAIL"
             rate_str = f"{r['triggers']}/{r['runs']}"
-            print(f"  [{status}] rate={rate_str} expected={r['should_trigger']}: {r['query'][:70]}", file=sys.stderr)
+            errors = f" errors={r['errors']}" if r["errors"] else ""
+            print(f"  [{status}] rate={rate_str} expected={r['should_trigger']}{errors}: {r['query'][:70]}", file=sys.stderr)
+        if summary["errors"]:
+            print(
+                f"Note: {summary['errors']} run(s) did not complete and were excluded from the rates "
+                "(see warnings above).",
+                file=sys.stderr,
+            )
 
+    # ASCII-escaped on purpose: downstream tools read these files without an
+    # explicit encoding, which on a GBK Windows console would mangle raw UTF-8.
     print(json.dumps(output, indent=2))
 
 

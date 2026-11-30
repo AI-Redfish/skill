@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from scripts import pi_cli
-from scripts.utils import parse_skill_md
+from scripts.utils import configure_stdio, parse_skill_md
 
 DESCRIPTION_LIMIT = 1024
 
@@ -184,7 +184,7 @@ Please respond with only the new description text in <new_description> tags, not
     if log_dir:
         log_dir.mkdir(parents=True, exist_ok=True)
         log_file = log_dir / f"improve_iter_{iteration or 'unknown'}.json"
-        log_file.write_text(json.dumps(transcript, indent=2))
+        log_file.write_text(json.dumps(transcript, indent=2), encoding="utf-8")
 
     return description
 
@@ -196,18 +196,20 @@ def main():
     parser.add_argument("--history", default=None, help="Path to history JSON (previous attempts)")
     parser.add_argument("--model", required=True, help="Model for improvement (provider/id as accepted by `pi --model`)")
     parser.add_argument("--timeout", type=int, default=600, help="Timeout for each model call in seconds")
+    parser.add_argument("--log-dir", default=None, help="Directory for the per-iteration transcript JSON (prompt, raw response, parsed description)")
     parser.add_argument("--verbose", action="store_true", help="Print thinking to stderr")
     args = parser.parse_args()
+    configure_stdio()
 
     skill_path = Path(args.skill_path)
     if not (skill_path / "SKILL.md").exists():
         print(f"Error: No SKILL.md found at {skill_path}", file=sys.stderr)
         sys.exit(1)
 
-    eval_results = json.loads(Path(args.eval_results).read_text())
+    eval_results = json.loads(Path(args.eval_results).read_text(encoding="utf-8"))
     history = []
     if args.history:
-        history = json.loads(Path(args.history).read_text())
+        history = json.loads(Path(args.history).read_text(encoding="utf-8"))
 
     name, _, content = parse_skill_md(skill_path)
     current_description = eval_results["description"]
@@ -224,6 +226,7 @@ def main():
         history=history,
         model=args.model,
         timeout=args.timeout,
+        log_dir=Path(args.log_dir) if args.log_dir else None,
     )
 
     if args.verbose:

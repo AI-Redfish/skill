@@ -18,6 +18,8 @@ success, error, retry, noise, hang and non-zero-exit paths without a model.
     STUB_PI_ARGV_FILE     when set, {argv, cwd, pid} of this call is written here as JSON
     STUB_PI_PID_FILE      when set, this process id is written here
     STUB_PI_STDIN_FILE    when set, the prompt received on stdin is written here
+    STUB_PI_CAPTURE_PATH  path (relative to cwd) of a file whose content is copied to
+                          STUB_PI_CAPTURE_FILE, e.g. the staged SKILL.md of an eval project
 
 ``crash`` exits with a non-zero status after writing only to stderr (a launcher
 that died before emitting an event); ``exit`` additionally prints a non-JSON
@@ -75,6 +77,13 @@ def main() -> int:
     prompt = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     if os.environ.get("STUB_PI_STDIN_FILE"):
         Path(os.environ["STUB_PI_STDIN_FILE"]).write_text(prompt, encoding="utf-8")
+    capture_file = os.environ.get("STUB_PI_CAPTURE_FILE")
+    if capture_file and os.environ.get("STUB_PI_CAPTURE_PATH"):
+        try:
+            captured = Path(os.environ["STUB_PI_CAPTURE_PATH"]).read_text(encoding="utf-8")
+        except OSError as exc:
+            captured = f"<unreadable: {exc}>"
+        Path(capture_file).write_text(captured, encoding="utf-8")
 
     modes = os.environ.get("STUB_PI_MODE", "echo").split("|")
     if len(modes) > 1:

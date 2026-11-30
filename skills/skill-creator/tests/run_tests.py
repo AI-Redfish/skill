@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.9"
+# requires-python = ">=3.10"
 # dependencies = []
 # ///
 """tests/run_tests.py - skill-creator 脚本回归测试（纯标准库 unittest）
@@ -14,7 +14,7 @@
 默认不调用真实模型；设置 ``PI_INTEGRATION=1``（可选 ``PI_MODEL=provider/id``）时
 额外跑一条真实 Pi CLI 往返用例。
 
-用法（cwd = skill-creator 根目录）：
+需要 Python 3.10+（脚本注解使用 `X | None`）。用法（cwd = skill-creator 根目录）：
     python tests/run_tests.py            # 或 uv run tests/run_tests.py
     python -m unittest discover -s tests -t . -v
 

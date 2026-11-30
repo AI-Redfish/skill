@@ -62,9 +62,10 @@ def user_message_text(events) -> str:
 
 
 def pid_alive(pid: int) -> bool:
+    """True while a process with this id exists (tasklist prints GBK text; decode defensively)."""
     if os.name == "nt":
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
-        return str(pid) in out.replace(",", "").split()
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, check=False).stdout
+        return str(pid) in out.replace(b",", b"").decode("utf-8", errors="replace").split()
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

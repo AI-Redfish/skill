@@ -57,8 +57,8 @@ CAPABILITY_FILES = {
     "init": "scripts/init_skill.py",                 # 旧版：骨架生成（新版已移除）
     "package": "scripts/package_skill.py",           # 打包 .zip/.skill
     "check_artifacts": "scripts/check_artifacts.py", # 旧版：产物校验
-    "eval": "scripts/run_eval.py",                   # 触发评估（官方脚本依赖 claude CLI，本环境改走 PI/人工模拟）
-    "improve": "scripts/improve_description.py",     # 描述优化（官方脚本依赖 claude CLI，本环境不使用）
+    "eval": "scripts/run_eval.py",                   # 触发评估（经 Pi CLI 实测真实读取；2026-11-30 起不依赖 claude CLI）
+    "improve": "scripts/improve_description.py",     # 描述优化（经 Pi CLI 单次文本补全）
     "loop": "scripts/run_loop.py",                   # eval+improve 循环
     "loop_report": "scripts/generate_report.py",     # run_loop 输出转 HTML
     "benchmark": "scripts/aggregate_benchmark.py",   # 汇总 grading.json 基准
@@ -170,19 +170,35 @@ def _copy_skill_creator(src_repo: Path, dest: Path) -> None:
     )
 
 
+def _run_checked(cmd: list, timeout: int) -> subprocess.CompletedProcess:
+    """Run git with explicit UTF-8 on both sides so a failure keeps its stderr."""
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    return subprocess.run(cmd, check=True, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", env=env, timeout=timeout)
+
+
+def _extract_tarball(tar: tarfile.TarFile, dest: Path) -> None:
+    """extractall with the ``data`` filter where available (blocks path traversal)."""
+    try:
+        tar.extractall(dest, filter="data")
+    except TypeError:  # Python < 3.12 has no filter argument
+        tar.extractall(dest)
+
+
 def install_via_git(dest: Path, ref: str, repo_url: str) -> str | None:
     """git 安装；返回 commit SHA（取不到返回 None）。"""
     tmp = Path(tempfile.mkdtemp(prefix="scp-git-"))
     try:
-        subprocess.run(
-            ["git", "clone", "--depth", "1", "--branch", ref, repo_url, str(tmp / "repo")],
-            check=True, capture_output=True, text=True, timeout=300,
-        )
+        try:
+            _run_checked(["git", "clone", "--depth", "1", "--branch", ref, repo_url, str(tmp / "repo")], timeout=300)
+        except subprocess.CalledProcessError as exc:
+            detail = ((exc.stderr or "")[-400:]).strip()
+            raise RuntimeError(f"git clone 失败（退出码 {exc.returncode}）：{detail or '无 stderr 输出'}") from exc
         commit = None
         proc = subprocess.run(["git", "-C", str(tmp / "repo"), "rev-parse", "HEAD"],
-                              capture_output=True, text=True, timeout=30)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         if proc.returncode == 0:
-            commit = proc.stdout.strip() or None
+            commit = (proc.stdout or "").strip() or None
         _copy_skill_creator(tmp / "repo", dest)
         return commit
     finally:
@@ -200,7 +216,7 @@ def install_via_tarball(dest: Path, ref: str, repo_url: str) -> None:
         with urlopen(req, timeout=180) as resp, open(tmp / "repo.tgz", "wb") as fh:
             shutil.copyfileobj(resp, fh)
         with tarfile.open(tmp / "repo.tgz") as tar:
-            tar.extractall(tmp / "repo")  # noqa: S202 — 只解包 GitHub 官方 tarball
+            _extract_tarball(tar, tmp / "repo")  # data 过滤器拦截路径穿越成员
         repo_dir = next((tmp / "repo").iterdir())  # skills-<ref>/
         _copy_skill_creator(repo_dir, dest)
     finally:

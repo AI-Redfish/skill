@@ -37,7 +37,7 @@ def text_block(text):
 
 class IterEventsTests(unittest.TestCase):
     def test_skips_blank_noise_bom_and_carriage_returns(self):
-        raw = '\n{"type":"a"}\r\n\r\nnot json\n\xef\xbb\xbf{"type":"b"}\n[1, 2]\n{"type":"c"}'
+        raw = '\n{"type":"a"}\r\n\r\nnot json\n\ufeff{"type":"b"}\n[1, 2]\n{"type":"c"}'
         self.assertEqual([event["type"] for event in pi_cli.iter_events(raw)], ["a", "b", "c"])
 
     def test_unicode_separators_inside_strings_do_not_split_records(self):

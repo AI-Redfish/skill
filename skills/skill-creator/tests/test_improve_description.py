@@ -130,7 +130,7 @@ class ImproveDescriptionStubTests(StubPiCase):
         self.assertEqual(transcript["rewrite_description"], "Short.")
         self.assertLessEqual(transcript["rewrite_char_count"], mod.DESCRIPTION_LIMIT)
         self.assertIn("1024-character hard limit", transcript["rewrite_prompt"])
-        self.assertIn(too_long, transcript["rewrite_prompt"], "the rewrite quotes the too-long attempt")
+        self.assertIn(transcript["parsed_description"].strip('"'), transcript["rewrite_prompt"], "the rewrite quotes the too-long attempt")
         self.assertIn("rewrite_call", transcript)
 
     def test_model_error_raises_instead_of_returning_garbage(self):

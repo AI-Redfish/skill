@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -37,12 +38,26 @@ def log(msg: str) -> None:
     print(f"[gen_test_report] {msg}", file=sys.stderr)
 
 
+def child_env() -> dict:
+    """Environment for the official scripts: UTF-8 on both sides of the pipe.
+
+    Without this a child printing UTF-8 under a GBK locale makes ``text=True``
+    decoding fail inside the reader thread and ``stdout``/``stderr`` come back as
+    ``None`` (see references/windows-encoding.md).
+    """
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
+
+
 def run(cmd: list, cwd: Path | None = None) -> tuple[int, str]:
     proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None,
-                          capture_output=True, text=True, timeout=600)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env=child_env(), timeout=600)
     if proc.returncode != 0:
-        log(f"命令失败（{proc.returncode}）：{' '.join(map(str, cmd))}\n{proc.stderr[-1500:]}")
-    return proc.returncode, proc.stdout
+        log(f"命令失败（{proc.returncode}）：{' '.join(map(str, cmd))}\n{(proc.stderr or '')[-1500:]}")
+    return proc.returncode, proc.stdout or ""
 
 
 def find_latest_iteration(workspace: Path) -> Path | None:

@@ -9,7 +9,7 @@
 |---|---|---|---|
 | 脚本单测 | scripts/*.py | `tests/test_*.py`（unittest 即可，纯标准库；`python -m unittest discover -s tests`） | 有脚本就必须有 |
 | 端到端 | 完整 skill 流程 | 模拟用户 prompt 走完整工作流，产物存 `outputs/` | 必须（≥2 例） |
-| 触发测试 | description | 正向应触发 + 负向不应触发用例；默认人工模拟；确需 CLI 自动化时用 PI（`pi -p`），不使用 claude CLI（本环境约束） | 必须（≥4 例：2 正 2 负） |
+| 触发测试 | description | 正向应触发 + 负向不应触发用例；默认用官方 `run_eval.py`（经 Pi CLI 实测真实读取，Windows 可直接跑）；Pi 不可用时降级人工模拟；不使用 claude CLI | 必须（≥4 例：2 正 2 负） |
 | 基准对比 | 有无 skill 差异 | with_skill vs without_skill 双跑 | 推荐（报告更有说服力） |
 
 用例来源：需求澄清阶段收集的用户说法 + review-guide 的负向/边界清单。
@@ -96,10 +96,21 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
 
 - 生成 ≥8 条 query：一半应触发（覆盖不同说法/口语/未点名场景），一半不应触发
   （**近邻负例**：关键词相近但该 skill 不该接的场景，不要用明显无关的凑数）
-- 默认人工模拟（本环境约束 2026-11-30：不使用 claude CLI；官方 `run_eval.py` 硬编码 `claude -p`，不改官方依赖脚本）
-- 确需 CLI 自动化时用 PI 非交互模式替代（已实测）：
-  `pi -p --no-tools --no-session --provider "$PI_PROVIDER" --model "$PI_MODEL" "<query> 是否应触发 <skill-name>？只答 是/否"`
-  逐条跑正/负例并统计触发率（正向 ≥85%、负向 100% 不触发）；pi 会话内已有 `PI_PROVIDER`/`PI_MODEL` 环境变量，缺失或报 403 INSUFFICIENT_BALANCE 时先 `pi auth check` 确认 provider/model 与账户余额，仍不可用则退回人工模拟
+- 默认自动化（能力表有 `eval`，且 `pi auth check --provider <name>` 为 ready）：
+
+```bash
+  cd <dep> && PYTHONUTF8=1 python -m scripts.run_eval --eval-set <json> --skill-path <target> \
+      --model <provider/id> --runs-per-query 3 --num-workers 3 --timeout 300 --verbose
+  ```
+
+  每条查询在隔离临时项目里以 `--approve` 加载被测 skill，只有事件流里出现对其 `SKILL.md` 的
+  真实 `read` 才计为触发。结果看每条的 `triggers/runs/errors`：出现 `Warning: run did not complete`
+  或 `errors>0` 说明有运行未完成（超时/模型错误），先看告警原因（余额 403、限流）再下结论——
+  未完成的运行不计入分母，无已完成运行的查询不会通过
+- 达标线：正向 ≥85% 触发、负向 100% 不触发。边界用例建议 `--runs-per-query 5`：3 次样本下
+  2/3 与 3/3 的差异多为噪声，5 次才看得出趋势
+- Pi 不可用（未安装/403/限流持续）：降级人工模拟——逐条对照 description 的触发语与
+  「不适用场景」推演，并在 grading 的 `note` 与测试报告中标注降级原因
 - 结果并入 workspace；触发率不达标 → 属于评审问题：`test-fail` 退回，
   按 review-guide 清单 A 改 description 后重走评审
 
