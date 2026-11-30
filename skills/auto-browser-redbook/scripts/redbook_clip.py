@@ -232,19 +232,36 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return ap.parse_args(argv)
 
 
-def download(url: str, dest: Path, timeout_sec: int) -> int:
-    """流式下载；带小红书 Referer 与浏览器 UA。返回字节数。"""
+IMAGE_CT_EXT = {  # Content-Type → 扩展名；小红书 CDN URL 常不带扩展名，需按响应头推断
+    "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp",
+    "image/gif": "gif", "image/avif": "avif",
+}
+
+
+def guess_ext(url: str, content_type: str | None) -> str:
+    """推断图片扩展名：URL 路径后缀优先，其次 Content-Type，最后回退 jpg。"""
+    import re
+    m = re.search(r"\.(jpe?g|webp|png|gif|avif)(?:\?|$)", url or "", re.I)
+    if m:
+        return m.group(1).lower().replace("jpeg", "jpg")
+    ct = (content_type or "").split(";")[0].strip().lower()
+    return IMAGE_CT_EXT.get(ct, "jpg")
+
+
+def download(url: str, dest: Path, timeout_sec: int) -> tuple[int, str | None]:
+    """流式下载；带小红书 Referer 与浏览器 UA。返回 (字节数, Content-Type)。"""
     req = urllib.request.Request(url, headers={
         "User-Agent": c.BROWSER_UA,
         "Referer": XHS_REFERER,
     })
     with urllib.request.urlopen(req, timeout=timeout_sec) as resp, open(dest, "wb") as f:
+        ctype = resp.headers.get("Content-Type")
         while True:
             chunk = resp.read(1 << 20)
             if not chunk:
                 break
             f.write(chunk)
-    return dest.stat().st_size
+    return dest.stat().st_size, ctype
 
 
 def yml_str(v) -> str:
@@ -325,19 +342,21 @@ def save_flow(page, data: dict, out_root: Path, timeout_sec: int) -> dict:
         n += 1
         base = f"img-{n:02d}"
         if im.get("url"):
-            ext = "jpg"
-            m = re.search(r"\.(jpe?g|webp|png|gif|avif)(?:\?|$)", im["url"], re.I)
-            if m:
-                ext = m.group(1).lower().replace("jpeg", "jpg")
+            # 先落临时名，拿到 Content-Type 后按真实格式定扩展名（URL 常无后缀）
+            tmp = dir_path / f"{base}.part"
             try:
-                size = download(im["url"], dir_path / f"{base}.{ext}", timeout_sec)
-                img_names.append(f"{base}.{ext}")
-                c.log(f"图片{n}: {size / 1024:.0f}KB")
+                size, ctype = download(im["url"], tmp, timeout_sec)
+                ext = guess_ext(im["url"], ctype)
+                final = dir_path / f"{base}.{ext}"
+                tmp.replace(final)
+                img_names.append(final.name)
+                c.log(f"图片{n}: {size / 1024:.0f}KB ({ext})")
             except Exception as e:
+                tmp.unlink(missing_ok=True)
                 failures.append(f"图片{n}: {e}")
         if im.get("liveVideo"):
             try:
-                size = download(im["liveVideo"], dir_path / f"{base}-live.mp4", timeout_sec)
+                size, _ = download(im["liveVideo"], dir_path / f"{base}-live.mp4", timeout_sec)
                 img_names.append(f"{base}-live.mp4")
                 c.log(f"实况视频{n}: {size / 1e6:.1f}MB")
             except Exception as e:
@@ -348,7 +367,7 @@ def save_flow(page, data: dict, out_root: Path, timeout_sec: int) -> dict:
         vname = f"video.{data['video']['format'] if data['video'].get('format') == 'mp4' else 'm4s'}"
         for u in data["video"]["urls"]:
             try:
-                size = download(u, dir_path / vname, timeout_sec)
+                size, _ = download(u, dir_path / vname, timeout_sec)
                 video_name = vname
                 c.log(f"视频: {size / 1e6:.1f}MB")
                 break
