@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""env_utils.py — 管理运行时工作目录下 <workdir>/.agents/.env（环境信息，含账号密码）。
+"""env_utils.py — 管理运行时工作目录下 <workdir>/.agents/runtime/.env（环境信息，含账号密码）。
 
 约定（与 prd-techdoc 的 env.py 一致）：UTF-8 文本，一行一个 `键=值`，
 支持 # 注释与成对双引号包裹。该文件可能含敏感信息：
@@ -24,7 +24,7 @@ import json
 import sys
 from pathlib import Path
 
-ENV_REL = Path(".agents") / ".env"
+ENV_REL = Path(".agents") / "runtime" / ".env"
 
 
 def log(msg: str) -> None:
@@ -93,11 +93,11 @@ def find_git_root(workdir: Path) -> Path | None:
     return cur
 
 
-GITIGNORE_COVER = {".env", ".env*", ".agents/", ".agents/*", ".agents/.env"}
+GITIGNORE_COVER = {".agents/runtime/", ".agents/out/"}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="管理 <workdir>/.agents/.env")
+    parser = argparse.ArgumentParser(description="管理 <workdir>/.agents/runtime/.env")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("list", help="列出键（值默认脱敏）")
@@ -116,7 +116,7 @@ def main() -> int:
     p.add_argument("--keys", required=True, help="逗号分隔的键名清单")
     p.add_argument("--workdir", default=".")
 
-    p = sub.add_parser("ensure-gitignore", help="确保 .env 被 .gitignore 覆盖")
+    p = sub.add_parser("ensure-gitignore", help="确保 .agents/runtime/ 与 .agents/out/ 被 .gitignore 覆盖")
     p.add_argument("--workdir", default=".")
 
     args = parser.parse_args()
@@ -190,15 +190,17 @@ def main() -> int:
             return 0
         gi = git_root / ".gitignore"
         lines = gi.read_text(encoding="utf-8-sig", errors="replace").splitlines() if gi.is_file() else []
-        covered = any(ln.strip() in GITIGNORE_COVER for ln in lines)
+        present = {ln.strip() for ln in lines}
+        covered = GITIGNORE_COVER.issubset(present)
         if covered:
             print(json.dumps({"status": "ok", "action": "exists",
                               "gitignore": str(gi)}, ensure_ascii=False))
             return 0
-        block = ["", "# skill-creator-plus: 环境信息（可能含密钥），不得提交", ".agents/.env"]
+        missing = sorted(GITIGNORE_COVER - present)
+        block = ["", "# AgentR: 本地运行时数据与临时产物，不纳入 Git", *missing]
         gi.write_text("\n".join(lines + block) + "\n", encoding="utf-8")
         print(json.dumps({"status": "ok", "action": "added",
-                          "gitignore": str(gi), "added": ".agents/.env"},
+                          "gitignore": str(gi), "added": missing},
                          ensure_ascii=False))
         return 0
 

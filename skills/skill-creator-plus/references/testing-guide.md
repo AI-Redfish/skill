@@ -47,7 +47,7 @@
 ```bash
 # a. 查缺（键名来自需求澄清阶段的清单）
 uv run <skill_dir>/scripts/env_utils.py missing --keys ZENTAO_URL,ZENTAO_USER,ZENTAO_PASS --workdir <workdir>
-# b. 向用户逐项询问缺失键（一次只问一个；说明用途、是否敏感、将保存到 <workdir>/.agents/.env）
+# b. 向用户逐项询问缺失键（一次只问一个；说明用途、是否敏感、将保存到 <workdir>/.agents/runtime/.env）
 #    用户输入后写入并防泄漏：
 uv run <skill_dir>/scripts/env_utils.py set ZENTAO_URL=https://... ZENTAO_USER=... --workdir <workdir>
 uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>

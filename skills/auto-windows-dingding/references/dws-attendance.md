@@ -16,7 +16,7 @@ python scripts/attendance_period_hours.py --org <组织名> --start YYYY-MM-DD -
 - `--json` 输出结构化结果（`identity` / `summary`，含逐日 `rows`、`fail_days`、`warnings`、`invalid_records`）供二次加工。
 - 周期长度不限，脚本对打卡与审批按 28 天窗口自动分段拉取。
 
-## .env 配置（运行时工作空间 .agents/.env，键值配置属环境信息，非产物，不入 git）
+## .env 配置（运行时工作空间 .agents/runtime/.env，键值配置属环境信息，非产物，不入 git）
 
 | 键 | 说明 | 示例 |
 |---|---|---|

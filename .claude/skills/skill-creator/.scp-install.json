@@ -1,8 +1,0 @@
-{
-  "managed_by": "skill-creator-plus",
-  "repo": "https://github.com/anthropics/skills",
-  "ref": "main",
-  "method": "git",
-  "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
-  "installed_at": "2026-11-24T18:16:30+0800"
-}

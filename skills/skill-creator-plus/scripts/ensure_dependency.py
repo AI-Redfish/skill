@@ -5,7 +5,7 @@
 
 行为：
 1. 按候选顺序搜索已安装的 skill-creator（项目级 .agents/.claude 优先，再用户级）；
-2. 未找到则自动安装到 <workdir>/.agents/skills/skill-creator：
+2. 未找到则自动安装到 <workdir>/.agents/runtime/skills/skill-creator：
    a) git clone --depth 1（首选，可精确控制安装位置）
    b) stdlib urllib 下载 GitHub tarball（无 git 时）
    c) npx -y skills add（最后手段，装到 .agents/ 后再复制到目标位置）
@@ -96,7 +96,7 @@ def candidate_paths(workdir: Path) -> list[Path]:
         cands.append(Path(env_path).expanduser())
     home = Path.home()
     for base in (
-        workdir / ".agents" / "skills",   # 安装点；亦为 npx skills 的 universal 位置
+        workdir / ".agents" / "runtime" / "skills",   # 安装点；亦为 npx skills 的 universal 位置
         workdir / ".claude" / "skills",
         home / ".claude" / "skills",
         home / ".agents" / "skills",
@@ -215,7 +215,7 @@ def install_via_skills_cli(dest: Path, workdir: Path, repo_url: str) -> None:
         ["npx", "-y", "skills", "add", repo_url, "--skill", "skill-creator", "-y"],
         check=True, capture_output=True, text=True, timeout=600,
     )
-    installed = workdir / ".agents" / "skills" / "skill-creator"
+    installed = workdir / ".agents" / "runtime" / "skills" / "skill-creator"
     if not is_valid_skill_creator(installed):
         raise RuntimeError("npx skills add 后未在 .agents/skills/ 下发现 skill-creator")
     if dest.resolve() != installed.resolve():
@@ -230,10 +230,10 @@ def install_via_skills_cli(dest: Path, workdir: Path, repo_url: str) -> None:
 
 def install(workdir: Path, ref: str, repo_url: str,
             reinstall: bool = False) -> tuple[Path, str, str | None, dict]:
-    """安装/重装到 <workdir>/.agents/skills/skill-creator。
+    """安装/重装到 <workdir>/.agents/runtime/skills/skill-creator。
 
     返回 (路径, 方式, commit, 管理标记)。"""
-    dest = workdir / ".agents" / "skills" / "skill-creator"
+    dest = workdir / ".agents" / "runtime" / "skills" / "skill-creator"
     if dest.exists() and not reinstall:
         if is_valid_skill_creator(dest):
             marker = read_marker(dest) or write_marker(dest, repo_url, ref, "existing", None)
@@ -309,7 +309,7 @@ def main() -> int:
             dep_root, source = found
             marker = read_marker(dep_root)
             vinfo = version_info(dep_root, marker, args.max_age_days)
-            our_install_point = dep_root == (workdir / ".agents" / "skills" / "skill-creator").resolve()
+            our_install_point = dep_root == (workdir / ".agents" / "runtime" / "skills" / "skill-creator").resolve()
             owned = vinfo["managed"] and our_install_point
             want_update = args.update or (vinfo["stale"] and not args.no_auto_update)
 

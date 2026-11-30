@@ -93,7 +93,7 @@ def main():
     else:
         pairs = [(q, c) for q in queries for c in cities]
     if not queries or not cities:
-        raise SystemExit("缺少 BOSS_QUERY / BOSS_CITY_CODE：请在 .agents/.env 配置（逗号分隔多值）")
+        raise SystemExit("缺少 BOSS_QUERY / BOSS_CITY_CODE：请在 .agents/runtime/.env 配置（逗号分隔多值）")
     daily_limit = int(env.get("BOSS_DAILY_LIMIT", "50"))
     delay_min = float(env.get("BOSS_DELAY_MIN", 3))
     delay_max = float(env.get("BOSS_DELAY_MAX", 8))

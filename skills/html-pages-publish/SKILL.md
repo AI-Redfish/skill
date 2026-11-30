@@ -68,7 +68,7 @@ metadata:
 ## 首次使用初始化（必须最先完成）
 
 配置文件（环境信息，非产物，不入 git）不存在时，按顺序完成。配置默认位于
-`<运行时工作空间>/.agents/.config/html-pages-publish/config.json`（结构化配置；
+`<运行时工作空间>/.agents/runtime/.config/html-pages-publish/config.json`（结构化配置；
 `--config` 可覆盖）：
 
 ### 情形 A：provider=agentr-pages（AgentR 本机/局域网永久链接）

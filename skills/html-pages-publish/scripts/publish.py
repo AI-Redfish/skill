@@ -42,7 +42,7 @@ CONFIG_SUBDIR = "html-pages-publish"
 
 def default_config_path():
     """配置文件默认路径（环境信息，非产物，不入 git）：
-    <运行时工作空间>/.agents/.config/html-pages-publish/config.json。
+    <运行时工作空间>/.agents/runtime/.config/html-pages-publish/config.json。
     运行时工作空间解析：cwd 含 .agents 时用 cwd；否则沿本脚本向上找含
     .agents 的工作空间；都没有时回退 cwd。可用 --config 覆盖。"""
     def _path(root):
@@ -454,7 +454,7 @@ def main():
     ap = argparse.ArgumentParser(
         description="同步本地 HTML 页面到 git 仓库并输出 Pages 访问地址")
     ap.add_argument("--config", default=None,
-                    help="配置文件路径（默认 <运行时工作空间>/.agents/.config/html-pages-publish/config.json，环境信息不入 git）")
+                    help="配置文件路径（默认 <运行时工作空间>/.agents/runtime/.config/html-pages-publish/config.json，环境信息不入 git）")
     ap.add_argument("--init", action="store_true", help="生成配置模板并克隆仓库")
     ap.add_argument("--repo-url", help="部署仓库地址（--init 时必填）")
     ap.add_argument("--provider", choices=list(PROVIDER_URL_TEMPLATES) + ["agentr-pages"],

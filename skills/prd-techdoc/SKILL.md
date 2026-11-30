@@ -1,6 +1,6 @@
 ---
 name: prd-techdoc
-description: "Use when the user wants to turn a PRD, prototype HTML, interaction draft, or product requirement into concise, implementation-ready backend technical documentation such as ER diagrams, MySQL incremental SQL, API lists, business flowcharts, data flowcharts, or incremental dictionaries, especially when the output must follow an existing backend/frontend code style. The only required input is at least one of PRD (markdown) or prototype (HTML); having both is best. This self-contained skill has no hard runtime dependencies: MCP services, host subagent tools, and mmdc are replaced by bundled local Python scripts under scripts/ (mermaid lint/render, doc structure checks, MySQL schema check via pymysql), with dependencies managed by uv for isolation, and optional environment settings stored in .agents/.env of the runtime working directory. It also supports integrating/improving existing tech docs and fact-checking a produced doc against the PRD/prototype."
+description: "Use when the user wants to turn a PRD, prototype HTML, interaction draft, or product requirement into concise, implementation-ready backend technical documentation such as ER diagrams, MySQL incremental SQL, API lists, business flowcharts, data flowcharts, or incremental dictionaries, especially when the output must follow an existing backend/frontend code style. The only required input is at least one of PRD (markdown) or prototype (HTML); having both is best. This self-contained skill has no hard runtime dependencies: MCP services, host subagent tools, and mmdc are replaced by bundled local Python scripts under scripts/ (mermaid lint/render, doc structure checks, MySQL schema check via pymysql), with dependencies managed by uv for isolation, and optional environment settings stored in .agents/runtime/.env of the runtime working directory. It also supports integrating/improving existing tech docs and fact-checking a produced doc against the PRD/prototype."
 metadata:
   author: AI-Redfish
   version: "1.4.0"
@@ -84,9 +84,9 @@ metadata:
 - Mode B 需至少一份既有技术文档；Mode C 需既有技术文档 + PRD 或原型至少其一
 - 全部缺失时提示用户提供，不脑补生成
 
-### 2. 环境信息（.agents/.env）
+### 2. 环境信息（.agents/runtime/.env）
 
-本地脚本所需的可选环境信息保存在 **skill 运行时工作目录**的 `.agents/.env`（UTF-8 文本，`键=值`，一行一项，`#` 注释）：
+本地脚本所需的可选环境信息保存在 **skill 运行时工作目录**的 `.agents/runtime/.env`（UTF-8 文本，`键=值`，一行一项，`#` 注释）：
 
 | 键 | 用途 | 未配置时行为 |
 | --- | --- | --- |
@@ -95,9 +95,9 @@ metadata:
 | `BACKEND_PATH` / `FRONTEND_PATH` | 对齐真实前后端项目风格 | 输出建议稿，风格遵循内置 references，模块归属写入文末“口径裁决与范围声明”段的未决项小段 |
 
 规则：
-1. 脚本报告缺少环境信息（退出码 2 或 `MISSING_ENV` 输出）时，由主调用方提示用户输入，再由主调用方写入/更新 `.agents/.env` 后重跑脚本；用户拒绝或跳过不阻塞，按上表降级。
-2. 脚本只读取 `.agents/.env`，一律不写入；所有写入由主调用方完成。
-3. `.agents/.env` 可能包含数据库口令，提醒调用方将其加入版本控制忽略清单。
+1. 脚本报告缺少环境信息（退出码 2 或 `MISSING_ENV` 输出）时，由主调用方提示用户输入，再由主调用方写入/更新 `.agents/runtime/.env` 后重跑脚本；用户拒绝或跳过不阻塞，按上表降级。
+2. 脚本只读取 `.agents/runtime/.env`，一律不写入；所有写入由主调用方完成。
+3. `.agents/runtime/.env` 可能包含数据库口令，提醒调用方将其加入版本控制忽略清单。
 4. 键清单与示例见 `scripts/env.example`。
 
 ### 前后端代码路径确认（执行前必问，P0）
@@ -126,7 +126,7 @@ WSL/Windows 环境补充（实测有效）：
 
 - WSL 内通常没有 `node`、`pip`、`uv`、`mysql`：改用 Windows 侧 uv 运行脚本，例如
   `cmd.exe /c "C:\Users\<user>\.local\bin\uv.exe run <脚本 Windows 路径> --work-dir <Windows 临时目录>"`。
-- `--work-dir` 指向 Windows 本地临时目录；指向 UNC 路径（`\\wsl.localhost\...`）时脚本读不到 `.agents/.env`，会误报 `MISSING_ENV`。
+- `--work-dir` 指向 Windows 本地临时目录；指向 UNC 路径（`\\wsl.localhost\...`）时脚本读不到 `.agents/runtime/.env`，会误报 `MISSING_ENV`。
 - Mermaid 真实渲染：WSL 内直接调 mmdc 会因缺少 `node` 失败；改在 Windows 侧执行
   `mmdc.cmd -p puppeteer.json -i a.mmd -o a.svg`，`puppeteer.json` 用 `executablePath` 指定本机 Chrome 路径。
   cmd 中设置环境变量必须写成 `set "VAR=value"`，否则值会带尾随空格导致找不到浏览器。
@@ -145,7 +145,7 @@ WSL/Windows 环境补充（实测有效）：
 能力说明：
 - `check-mermaid.py`：提取全部 Mermaid 块并校验；配置 `MMDC_PATH` 时逐块真实渲染（全部渲染失败视为渲染环境问题，自动回退 lint），否则内置结构化 lint（图类型、空块、未闭合、引号不配对、未加引号的 ASCII 括号/竖线/冒号、erDiagram/stateDiagram/sequenceDiagram 常见语法错误）；输出 `mode` 与 `mermaid_blocks=N failures=N`
 - `check-doc.py`：一级标题数量/顺序/禁用章节、状态机二级标题与图后说明、增量字典编码交叉校验、重复状态字段扫描、悬空章节引用、非 MySQL 方言扫描、ER 实体与 SQL 表名对应；输出各项数字结果
-- `db-schema-check.py`：读 `.agents/.env` 的 `DB_*`，优先 pymysql、降级 mysql 客户端执行 `SHOW TABLES` / `SHOW CREATE TABLE` 核对真实表结构；口令经环境变量传递不上命令行
+- `db-schema-check.py`：读 `.agents/runtime/.env` 的 `DB_*`，优先 pymysql、降级 mysql 客户端执行 `SHOW TABLES` / `SHOW CREATE TABLE` 核对真实表结构；口令经环境变量传递不上命令行
 - `context7` 替代：内置 references + 真实项目路径；最终文档标注“框架/库文档以实施时官网为准”
 
 脚本运行失败或运行环境（Python / uv / mysql 客户端）不可用时，降级为人工检查并在答复与“口径裁决与范围声明”段说明，不视为 skill 失败。
@@ -173,7 +173,7 @@ WSL/Windows 环境补充（实测有效）：
   - 只有原型时：以原型为业务事实源，页面动作与交互口径从原型提取；PRD 级业务规则缺口进入“口径裁决与范围声明”
   - 只有 PRD 时：接口出入参、页面动作等 UI 事实缺失处标“待确认”，不臆造交互细节
 - 既有技术文档（Mode B：必填；Mode C：必填，且需 PRD 或原型至少其一作为核对基准）
-- 后端/前端项目路径：可选；可由用户直接给出，也可从 `.agents/.env` 的 `BACKEND_PATH` / `FRONTEND_PATH` 读取
+- 后端/前端项目路径：可选；可由用户直接给出，也可从 `.agents/runtime/.env` 的 `BACKEND_PATH` / `FRONTEND_PATH` 读取
 
 输入处理要求：
 1. PRD 与原型都缺失（Mode A）、或既有文档缺失（Mode B/C）时，先提示用户提供，不要直接生成。
@@ -262,7 +262,7 @@ WSL/Windows 环境补充（实测有效）：
 - HTML 与 Markdown 必须来自同一份正文，不得只给摘要或修改问题编号。
 - 所有 Mermaid 图在 HTML 中以内联 SVG 呈现；确实无法渲染时，保留源码并在图位显示可见的渲染失败提示，不得静默略过。
 - 不得依赖外部 CDN、在线字体或联网脚本；表格横向滚动、窄屏阅读与打印均需可用。
-- 实测有效的渲染方式：① `--svg-dir` 传入预渲染目录（`b01.svg`、`b02.svg` … 按代码块顺序）；② `--mmdc` 或 `.agents/.env` 的 `MMDC_PATH`，配合 `CHROME_PATH` 或 `--puppeteer-config` 指定 Chrome。WSL 内直接调 mmdc 会因缺 `node` 失败，详见《本地脚本》的 WSL/Windows 环境补充。
+- 实测有效的渲染方式：① `--svg-dir` 传入预渲染目录（`b01.svg`、`b02.svg` … 按代码块顺序）；② `--mmdc` 或 `.agents/runtime/.env` 的 `MMDC_PATH`，配合 `CHROME_PATH` 或 `--puppeteer-config` 指定 Chrome。WSL 内直接调 mmdc 会因缺 `node` 失败，详见《本地脚本》的 WSL/Windows 环境补充。
 
 ### 输出精简约束（所有落盘产物与答复通用）
 
@@ -352,14 +352,14 @@ WSL/Windows 环境补充（实测有效）：
 
 按下面顺序工作，不要跳步：
 
-1. 先做依赖检查与降级（见 Dependency Checks）：确认 PRD/原型至少其一（Mode B 确认既有文档）、读取或提示补全 `.agents/.env`、确认本地脚本可运行；并确认输入形态选择 Mode A/B/C。
+1. 先做依赖检查与降级（见 Dependency Checks）：确认 PRD/原型至少其一（Mode B 确认既有文档）、读取或提示补全 `.agents/runtime/.env`、确认本地脚本可运行；并确认输入形态选择 Mode A/B/C。
 2. 校验输入和路径，执行前后端代码路径确认（见 Dependency Checks 的"前后端代码路径确认"节：已知路径先报全路径请用户确认，未知路径询问用户），再执行 Design Readiness Gate；`BLOCK` 时停止确定性设计，只列阻断项与所需输入。
 3. 读取 PRD/原型/既有文档，识别模块、页面动作、字段、权限、数据范围、约束、异常和验收点（PRD 与原型至少其一，按 Required Inputs 的缺失侧降级规则处理）。巨型 HTML 用关键词定位后按行区读取并附行号；旧口径只进入差异项。
-4. 读取真实前后端项目中的相似实现（路径来自用户指定或 `.agents/.env`），确认模块边界、复用对象、Controller/Service/Mapper 分层和跨服务依赖；未提供路径时使用内置参考并标建议稿。凡需求要求修改某页面某操作的接口，必须按 Hard Invariants 第 8 条完成前后端对账：定位该操作实际调用的 URL/Method/参数与后端实际实现（附文件与行号），并检索该接口的全部既有调用方评估兼容性（Hard Invariants 第 9 条）。涉及实体、表结构、字段或公共逻辑变更时，同步按 Hard Invariants 第 10 条完成全代码面引用点检索（定时任务、MQ 消费、其他 Service、导入导出、前端组件、公共逻辑），并按第 11 条对每个改造点给出性能影响结论。
+4. 读取真实前后端项目中的相似实现（路径来自用户指定或 `.agents/runtime/.env`），确认模块边界、复用对象、Controller/Service/Mapper 分层和跨服务依赖；未提供路径时使用内置参考并标建议稿。凡需求要求修改某页面某操作的接口，必须按 Hard Invariants 第 8 条完成前后端对账：定位该操作实际调用的 URL/Method/参数与后端实际实现（附文件与行号），并检索该接口的全部既有调用方评估兼容性（Hard Invariants 第 9 条）。涉及实体、表结构、字段或公共逻辑变更时，同步按 Hard Invariants 第 10 条完成全代码面引用点检索（定时任务、MQ 消费、其他 Service、导入导出、前端组件、公共逻辑），并按第 11 条对每个改造点给出性能影响结论。
 5. 生成字典草案：只识别实体字段实际使用的常量/全局/自定义字典及其枚举，不收录展示派生态。
 6. 完整读取 `agents/prd-entity-flow-extractor.md` 并按该角色规则执行（本地串行，见 Role Execution），提取实体、动作、流程、数据流、口径变更、权限/数据范围、异常、验收和待确认项。
 7. 完整读取 `agents/backend-contract-designer.md` 并按该角色规则执行，基于步骤 6 和真实项目风格产出简洁接口清单；关键接口补齐权限、校验、状态、事务、幂等、性能上限和最小测试依据。
-8. 完整读取 `agents/schema-sql-dict-designer.md` 并按该角色规则执行，产出 ER、仅 MySQL 的增量 SQL、字典和流程引擎边界分类；同时核对存量迁移、历史回填和查询字段的索引需求是否需要进入待确认项；若 `.agents/.env` 已配置 `DB_*`，运行 `scripts/db-schema-check.py` 核对涉及表的真实结构。
+8. 完整读取 `agents/schema-sql-dict-designer.md` 并按该角色规则执行，产出 ER、仅 MySQL 的增量 SQL、字典和流程引擎边界分类；同时核对存量迁移、历史回填和查询字段的索引需求是否需要进入待确认项；若 `.agents/runtime/.env` 已配置 `DB_*`，运行 `scripts/db-schema-check.py` 核对涉及表的真实结构。
 9. 按模板汇总；不新增一级章节，按 Output Contract 的信息落位规则写入现有章节。Mode B 先合并去重既有结论。全文按 Concise Writing Rules 压缩重复和泛化说明。
 10. 完整读取 `agents/techdoc-structure-validator.md` 并按该角色规则检查结构、简洁性、架构、安全、性能与一致性（机器可判定的部分直接采用脚本结果）；Mode A/C 再完整读取 `agents/techdoc-content-checker.md` 按 PRD/原型事实域抽检。修正后复检。
 11. 按 `references/verification-recipes.md` 运行本地脚本做机器化自检：`scripts/check-doc.py`（状态机标题/图后说明、字典映射、重复状态字段、一级标题、悬空引用、非 MySQL 方言、ER/SQL 对应）与 `scripts/check-mermaid.py`（Mermaid 全量校验）；需要时按 DB 核对结果补跑 `scripts/db-schema-check.py`。优先 `uv run` 隔离运行，无 uv 时纯标准库脚本可直接 `python` 运行。自检通过后用 `scripts/render-html.py` 生成 HTML 副本，并确认两份内容一致。最终答复给出数字结果。
@@ -439,7 +439,7 @@ WSL/Windows 环境补充（实测有效）：
 
 若缺少信息或依赖，不要脑补，按降级处理：
 - 本地脚本不可运行（无 Python / 无 uv 且无降级可用 / 无 mysql 客户端）：降级为人工检查，在答复与“口径裁决与范围声明”段说明未执行该项机器自检。纯标准库脚本（check-doc / check-mermaid）无 uv 也可直接 `python` 运行。
-- `.agents/.env` 缺少 `DB_*`：跳过真实库核对，SQL 照常输出并注明“未连接真实库核对 schema”；缺少 `MMDC_PATH`：`check-mermaid.py` 使用内置结构化 lint 并说明未做真实渲染。需要环境信息时先提示用户输入，由主调用方写入 `.agents/.env`，用户拒绝则按降级处理。
+- `.agents/runtime/.env` 缺少 `DB_*`：跳过真实库核对，SQL 照常输出并注明“未连接真实库核对 schema”；缺少 `MMDC_PATH`：`check-mermaid.py` 使用内置结构化 lint 并说明未做真实渲染。需要环境信息时先提示用户输入，由主调用方写入 `.agents/runtime/.env`，用户拒绝则按降级处理。
 - PRD 与原型都缺失（或 Mode B/C 缺既有文档）：先提示用户提供，不要直接生成；只有 PRD 或只有原型时正常执行，缺失侧信息标“待确认”并归集文末。
 - 缺少前后端项目地址：不阻塞执行，输出建议稿并在文末“口径裁决与范围声明”段的未决项小段说明。
 - 命中 Design Readiness Gate 的 `BLOCK` 条件：停止生成确定性接口、ER 和 SQL，列出问题、影响与责任方/所需输入。

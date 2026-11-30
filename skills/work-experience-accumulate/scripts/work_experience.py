@@ -74,7 +74,7 @@ def ok(data: dict[str, Any]) -> int:
 
 
 def config_dir(workdir: Path) -> Path:
-    # 结构化配置（环境信息，非产物，不入 git）：.agents/.config/<skill名>/。
+    # 结构化配置（环境信息，非产物，不入 git）：.agents/runtime/.config/<skill名>/。
     return workdir / ".agents" / ".config" / NAME
 
 

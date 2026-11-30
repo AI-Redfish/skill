@@ -1,12 +1,12 @@
 # db-schema-check.py — 真实 MySQL 库表核对（本地脚本，替代 mcp:@bytebase/dbhub）
-# 读取 <work_dir>/.agents/.env 的 DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME，
+# 读取 <work_dir>/.agents/runtime/.env 的 DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME，
 # 优先用 pymysql（uv run 自动安装隔离依赖），缺失时降级本机 mysql 客户端，
 # 执行只读 SHOW 语句（SHOW TABLES / SHOW CREATE TABLE）核对真实表结构。
 # 用法:
 #   uv run scripts/db-schema-check.py --tables "t_a,t_b" [--work-dir <dir>]   # 推荐：uv 自动隔离并安装 pymysql
 #   python scripts/db-schema-check.py [--work-dir <dir>]                       # 无 pymysql 时自动降级 mysql CLI
-# 退出码: 0 = 查询成功；1 = 连接/SQL 失败；2 = 环境缺失（.agents/.env 配置不全或无可用客户端）。
-# 环境缺失时不阻断 skill：提示用户输入并由主调用方写入 .agents/.env 后重跑，或按 SKILL.md 降级处理。
+# 退出码: 0 = 查询成功；1 = 连接/SQL 失败；2 = 环境缺失（.agents/runtime/.env 配置不全或无可用客户端）。
+# 环境缺失时不阻断 skill：提示用户输入并由主调用方写入 .agents/runtime/.env 后重跑，或按 SKILL.md 降级处理。
 #
 # /// script
 # requires-python = ">=3.9"
@@ -73,7 +73,7 @@ def try_mysql_cli(env_map: dict[str, str], sql: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="真实 MySQL 库表核对")
     parser.add_argument("--tables", default="", help="逗号分隔表名；为空时仅列出库中全部表")
-    parser.add_argument("--work-dir", default=None, help="skill 运行时工作目录（.agents/.env 所在目录），默认当前目录")
+    parser.add_argument("--work-dir", default=None, help="skill 运行时工作目录（.agents/runtime/.env 所在目录），默认当前目录")
     args = parser.parse_args()
 
     env_map = import_agent_env(args.work_dir)

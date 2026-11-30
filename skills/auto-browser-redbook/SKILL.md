@@ -64,7 +64,7 @@ pip install uv    # 或 winget install astral-sh.uv
 
 ## 流程
 
-### 1. 确保浏览器会话（登录态持久化在 `<运行时工作空间>/.agents/.profiles/auto-browser-redbook/chrome`，环境信息非产物，不入 git）
+### 1. 确保浏览器会话（登录态持久化在 `<运行时工作空间>/.agents/runtime/profiles/auto-browser-redbook/chrome`，环境信息非产物，不入 git）
 
 ```bash
 uv run scripts/browser_session.py ensure            # 默认端口 9342
@@ -142,7 +142,7 @@ title / author / url / captured_at / path / tags
    宁可不存也不存成别的文章）。
 3. **Chrome 136+**：默认 profile 下 `--remote-debugging-port` 被静默禁用；
    必须独立 `--user-data-dir`（browser_session.py 已用工作空间
-   `.agents/.profiles/auto-browser-redbook/chrome`）。
+   `.agents/runtime/profiles/auto-browser-redbook/chrome`）。
 4. **http 直链**：Chrome 拦截明文 http 下载，统一升级 https（脚本已内置；
    小红书 CDN 支持 https）。
 5. **视频流多代结构**：新版为 EF4(mp4 含音轨)/EF5(fmp4)，旧版 h264/h265/av1，

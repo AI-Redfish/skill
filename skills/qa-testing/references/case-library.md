@@ -5,7 +5,7 @@
 
 ## 1. 定位与登记流程
 
-1. 读运行时工作空间 `.agents/.env` 检查是否已配置（`<skill-creator-plus-dir>` 指 skill-creator-plus 目录）：
+1. 读运行时工作空间 `.agents/runtime/.env` 检查是否已配置（`<skill-creator-plus-dir>` 指 skill-creator-plus 目录）：
 
    ```bash
    uv run <skill-creator-plus-dir>/scripts/env_utils.py missing --keys QA_TESTING_CASES_DIR --workdir <workdir>

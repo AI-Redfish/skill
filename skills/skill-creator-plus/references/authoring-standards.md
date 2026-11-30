@@ -94,11 +94,11 @@ error 级检查）：
   <产物类别 B>**不需要被 git 管理**（下载内容/总结/报告/录屏/运行数据等），
   统一输出到 `<运行时工作空间>/.agents/out/YYYYMMDD/<skill-name>/`（YYYYMMDD 为当天日期；
   非 git 托管产物目录，由 .gitignore 忽略）；用户明确指定目录时以用户为准。
-- **环境信息指定**：<浏览器登录态>存 `<运行时工作空间>/.agents/.profiles/<skill-name>/chrome`；
-  <结构化配置>存 `<运行时工作空间>/.agents/.config/<skill-name>/config.json`；
-  键值配置存 `<运行时工作空间>/.agents/.env`。环境信息不属于产物：不入 git、
+- **环境信息指定**：<浏览器登录态>存 `<运行时工作空间>/.agents/runtime/profiles/<skill-name>/chrome`；
+  <结构化配置>存 `<运行时工作空间>/.agents/runtime/.config/<skill-name>/config.json`；
+  键值配置存 `<运行时工作空间>/.agents/runtime/.env`。环境信息不属于产物：不入 git、
   不进 `.agents/out/`、不参与 15 天清理；首次执行时检查工作空间 .gitignore 是否
-  补齐 `.agents/.env`、`.agents/.profiles/`、`.agents/.config/` 忽略规则。
+  补齐 `.agents/runtime/.env`、`.agents/runtime/profiles/`、`.agents/runtime/.config/` 忽略规则。
 - **out 产物清理**：今日首次执行任务完成后检查一次 `.agents/out/` 下的日期目录；
   目录日期距今天超过 15 天时提示用户可删除，用户确认后才删除，AI 不自行删除；
   只检查日期目录，`.profiles/`、`.config/`、`.env` 等环境信息不清理。
@@ -106,11 +106,11 @@ error 级检查）：
 
 规则：需要入库的产物（代码修改、技术文档、SQL 变更等）不在 `.agents/out/` 下；
 不需要入库的产物一律进 `.agents/out/YYYYMMDD/<skill-name>/`，不写业务仓库。
-环境信息（`.agents/.env`、`.agents/.profiles/<skill-name>/`、
-`.agents/.config/<skill-name>/`）不属于产物：不入 git、不进 out、不参与 15 天清理，
+环境信息（`.agents/runtime/.env`、`.agents/runtime/profiles/<skill-name>/`、
+`.agents/runtime/.config/<skill-name>/`）不属于产物：不入 git、不进 out、不参与 15 天清理，
 文档须标注「环境信息，非产物」。
 工作空间位于 git 仓库内时，首次执行前检查工作空间根 `.gitignore` 是否补齐
-`.agents/out/`、`.agents/.env`、`.agents/.profiles/`、`.agents/.config/` 忽略规则，
+`.agents/out/`、`.agents/runtime/.env`、`.agents/runtime/profiles/`、`.agents/runtime/.config/` 忽略规则，
 缺则提示用户补齐。
 
 ## 自我沉淀闭环（必须内嵌到生成的 skill，error 级强制）
@@ -227,13 +227,13 @@ description 按**四要素框架**写全：做什么（指令）+ 什么时候�
 | 快失败 | 前置校验（文件存在、参数合法）尽早报错，不吞异常 |
 | 跨平台 | JSON/输出中的路径用 `Path.absolute()` 不用 `.resolve()`（Windows 会解析成 8.3 短名如 `ADMINI~1`，导致与用户输入比对失败） |
 
-## 环境信息（.agents/.env）
+## 环境信息（.agents/runtime/.env）
 
 账号、密码、令牌、内部服务地址等**一律不进 skill 代码与文档**：
 
 1. 需求澄清阶段确定键名清单（大写下划线，如 `ZENTAO_URL` / `ZENTAO_USER` / `ZENTAO_PASS`），
    写进 SKILL.md 的"环境信息"表格（键、用途、未配置时的降级行为）
-2. skill 内的脚本通过统一的 env 读取函数从 `<workdir>/.agents/.env` 读取
+2. skill 内的脚本通过统一的 env 读取函数从 `<workdir>/.agents/runtime/.env` 读取
    （可直接复制本 skill 的 `scripts/env_utils.py` 的解析函数，或脚本内 20 行实现同格式）
 3. 缺失时不阻塞：提示调用方向用户收取，写入后重跑；用户拒绝则按表格降级并标注
 4. **写入永远发生在用户输入之后**，由主调用方用 `env_utils.py set` 完成；

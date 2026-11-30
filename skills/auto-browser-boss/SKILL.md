@@ -33,15 +33,15 @@ metadata:
 
 | 内容 | 位置 | 生命周期 |
 |---|---|---|
-| 筛选条件/配置 | 运行时工作目录 `.agents/.env`（键：`BOSS_QUERY`、`BOSS_CITY_CODE`、`BOSS_SALARY`、`BOSS_EXPERIENCE`、`BOSS_DEGREE`、`BOSS_DAILY_LIMIT`、`BOSS_DELAY_MIN`、`BOSS_DELAY_MAX`、`BOSS_GREETING`、`BOSS_CDP_PORT`） | 首次触发交互式写入，之后复用 |
+| 筛选条件/配置 | 运行时工作目录 `.agents/runtime/.env`（键：`BOSS_QUERY`、`BOSS_CITY_CODE`、`BOSS_SALARY`、`BOSS_EXPERIENCE`、`BOSS_DEGREE`、`BOSS_DAILY_LIMIT`、`BOSS_DELAY_MIN`、`BOSS_DELAY_MAX`、`BOSS_GREETING`、`BOSS_CDP_PORT`） | 首次触发交互式写入，之后复用 |
 | ↑ 多城市多岗位 | `BOSS_QUERY` 与 `BOSS_CITY_CODE` 支持逗号分隔多值（如 `实施工程师,JAVA开发` / `101110100,101210100,101200100`），脚本按组合循环；**推荐用法**：AI 依次用 `--query X --city Y` 单组合触发，每组合一次调用、间隔自然拉长，避免连续导航触发风控 | 用户指定目标时更新写入 |
 | ↑ 薪资/经验/学历编码值 | `BOSS_SALARY`/`BOSS_EXPERIENCE`/`BOSS_DEGREE` 为 Boss 筛选编码值（如 `salary=13Z20`），可选；取值方法：用户在 Chrome 搜索页点选筛选后，从地址栏 URL 抄取对应 query 值 | 用户提供时写入，缺省不过滤 |
 | FAQ 知识库（**git 托管**） | `<工作空间>/.agents/data/auto-browser-boss/faq.md`（每条目两行：`关键词: a\|b` / `回复: 文案`；# 开头行忽略） | 首次触发时 AI 与用户共建；用户可直接改文件，下次触发生效 |
 | 投递记录 | `.agents/out/YYYYMMDD/auto-browser-boss/apply-YYYYMMDD.jsonl` | 每日累积，用于当日上限判断与投递沉淀 |
 | 未匹配消息 | `.agents/out/YYYYMMDD/auto-browser-boss/unmatched-YYYYMMDD.jsonl` | 每日累积，触发结束时上报 |
-| Chrome profile | `.agents/.profiles/auto-browser-boss/chrome` | 持久登录态（环境信息，非产物，不入 git，不参与 15 天清理） |
+| Chrome profile | `.agents/runtime/profiles/auto-browser-boss/chrome` | 持久登录态（环境信息，非产物，不入 git，不参与 15 天清理） |
 
-- **产物 git 托管指定**：FAQ 知识库**需要被 git 管理**，落在 `.agents/data/auto-browser-boss/faq.md`（可版本化、可追溯）；其余产物（投递记录、未匹配消息）**不需要被 git 管理**：输出到 `<运行时工作空间>/.agents/out/YYYYMMDD/auto-browser-boss/`（YYYYMMDD 为当天日期；非 git 托管产物目录，由 .gitignore 忽略）。Chrome profile（`.agents/.profiles/auto-browser-boss/chrome`）与键值配置（`.agents/.env`）属环境信息，非产物，不入 git，不进 out，不参与 15 天清理。用户明确指定目录时以用户为准。
+- **产物 git 托管指定**：FAQ 知识库**需要被 git 管理**，落在 `.agents/data/auto-browser-boss/faq.md`（可版本化、可追溯）；其余产物（投递记录、未匹配消息）**不需要被 git 管理**：输出到 `<运行时工作空间>/.agents/out/YYYYMMDD/auto-browser-boss/`（YYYYMMDD 为当天日期；非 git 托管产物目录，由 .gitignore 忽略）。Chrome profile（`.agents/runtime/profiles/auto-browser-boss/chrome`）与键值配置（`.agents/runtime/.env`）属环境信息，非产物，不入 git，不进 out，不参与 15 天清理。用户明确指定目录时以用户为准。
 - **out 产物清理**：今日首次执行任务时检查一次 `.agents/out/` 日期目录；目录日期距今天超过 15 天提示用户可删除，用户确认后删除，AI 不自行删除；只清理日期目录，`.profiles/`、`.env` 等环境信息不清理。
 - 脚本以运行时 cwd 为工作空间根解析路径；cwd 无 `.agents/` 时以 skill 目录所在工作空间为根。
 
@@ -81,7 +81,7 @@ uv run .agents/skills/auto-browser-boss/scripts/boss_reply.py --dry-run
 
 ## 执行流程（AI 触发 skill 时）
 
-1. 首次触发且 `.agents/.env` 缺 `BOSS_QUERY` 时，进入理解闭环一次一问，收集关键词、城市代码、每日上限，写入 `.env`；同时引导用户共建 `faq.md`（薪资/到岗/学历等高频问答）。
+1. 首次触发且 `.agents/runtime/.env` 缺 `BOSS_QUERY` 时，进入理解闭环一次一问，收集关键词、城市代码、每日上限，写入 `.env`；同时引导用户共建 `faq.md`（薪资/到岗/学历等高频问答）。
 2. **投递模式选择**：默认视觉模式（无痕，不碰 CDP）；仅当视觉模式校准失败且风控已确认降级（冷却试水通过）时才用 CDP 接管模式。检查 CDP 存活（`curl http://127.0.0.1:9222/json/version`）仅接管模式需要。
 3. 视觉模式投递：首次先引导 `--calibrate` 校准，再 `--dry-run --limit 3` 验证定位，通过后正式跑。请用户在日常 Chrome 打开目标组合搜索页并保持前台，跑 `boss_apply_visual.py --label "城市·岗位"`；投完当前屏请用户翻页/换组合，说「继续」再跑。
 4. 请用户手动在 Chrome 打开聊天页 `https://www.zhipin.com/web/geek/chat` 并保持打开。

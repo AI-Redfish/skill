@@ -59,7 +59,7 @@ def _workspace_root() -> Path:
     return cwd
 
 
-# 浏览器登录态（环境信息，非产物，不入 git）：.agents/.profiles/<skill名>/chrome
+# 浏览器登录态（环境信息，非产物，不入 git）：.agents/runtime/profiles/<skill名>/chrome
 DEFAULT_PROFILE = _workspace_root() / ".agents" / ".profiles" / "auto-browser-invoice" / "chrome"
 
 

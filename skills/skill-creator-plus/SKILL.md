@@ -1,7 +1,7 @@
 ---
 name: skill-creator-plus
-description: 基于 anthropics skill-creator 的增强版 Skill 创建器（元技能）。当用户想创建、编写、开发一个新 skill，把当前对话流程沉淀为可复用的 skill，或修改、增强、评审、测试已有 skill 时使用本 skill。每次对话结束自动执行自我沉淀检查，把新经验沉淀回本 skill；并由它创建的 skill 同样内嵌沉淀自进化能力。它在官方 skill-creator 的骨架生成、评审、打包、触发评估与测试报告能力之上，增加强制质量门禁：skill 编写完成后必须先通过「机器检查 + AI 双评审」，评审置信度达到 95% 才允许进入测试；测试需要账号等环境信息时提示用户输入并保存到运行时工作空间 .agents/.env；测试不通过则修改后重新评审，直到通过；测试通过后调用官方 skill-creator 脚本生成测试报告。产出的 skill 遵循：脚本优先 Python + uv（PEP 723）管理依赖、重复操作优先脚本化、环境信息集中存运行时工作空间 .agents/.env（键值配置）、.agents/.profiles/<skill-name>/（浏览器登录态）、.agents/.config/<skill-name>/（结构化配置），均不入产物目录、不入 git。用户说「帮我写一个 skill」「创建/开发一个技能」「做一个 skill」「把这个流程做成 skill」「评审/测试这个 skill」「生成 skill 测试报告」时都应使用。
-compatibility: 脚本为 Python 3.9+ 纯标准库（python 直跑或 uv run 均可）；首次使用需网络安装依赖 skill（git clone 优先，备选 stdlib 下载 zip、npx skills add），安装到 <工作目录>/.agents/skills/skill-creator；可选环境变量 SKILL_CREATOR_PLUS_DEP_PATH 指定本地已有副本实现离线。
+description: 基于 anthropics skill-creator 的增强版 Skill 创建器（元技能）。当用户想创建、编写、开发一个新 skill，把当前对话流程沉淀为可复用的 skill，或修改、增强、评审、测试已有 skill 时使用本 skill。每次对话结束自动执行自我沉淀检查，把新经验沉淀回本 skill；并由它创建的 skill 同样内嵌沉淀自进化能力。它在官方 skill-creator 的骨架生成、评审、打包、触发评估与测试报告能力之上，增加强制质量门禁：skill 编写完成后必须先通过「机器检查 + AI 双评审」，评审置信度达到 95% 才允许进入测试；测试需要账号等环境信息时提示用户输入并保存到运行时工作空间 .agents/runtime/.env；测试不通过则修改后重新评审，直到通过；测试通过后调用官方 skill-creator 脚本生成测试报告。产出的 skill 遵循：脚本优先 Python + uv（PEP 723）管理依赖、重复操作优先脚本化、环境信息集中存运行时工作空间 .agents/runtime/.env（键值配置）、.agents/runtime/profiles/<skill-name>/（浏览器登录态）、.agents/runtime/.config/<skill-name>/（结构化配置），均不入产物目录、不入 git。用户说「帮我写一个 skill」「创建/开发一个技能」「做一个 skill」「把这个流程做成 skill」「评审/测试这个 skill」「生成 skill 测试报告」时都应使用。
+compatibility: 脚本为 Python 3.9+ 纯标准库（python 直跑或 uv run 均可）；首次使用需网络安装依赖 skill（git clone 优先，备选 stdlib 下载 zip、npx skills add），安装到 <工作目录>/.agents/runtime/skills/skill-creator；可选环境变量 SKILL_CREATOR_PLUS_DEP_PATH 指定本地已有副本实现离线。
 metadata:
   author: AI-Redfish
   version: "1.4.0"
@@ -22,7 +22,7 @@ anthropics skill-creator 的增强层，不是替代品：
 | 测试报告 benchmark / 评审页 | 官方 aggregate_benchmark + generate_review | 由 `gen_test_report.py` 统一调用 |
 | **强制门禁流程**（评审不过不测试、测试不过回评审） | 本 skill | `gate.py` 状态机，防止跳步 |
 | **机器评审清单**（结构/规范/密钥扫描/提示词工程） | 本 skill | `review_checklist.py` |
-| **产出规范**（Python + uv、.agents/.env 与 .profiles/.config 环境信息、脚本化重复操作） | 本 skill | [references/authoring-standards.md](references/authoring-standards.md) |
+| **产出规范**（Python + uv、.agents/runtime/.env 与 .profiles/.config 环境信息、脚本化重复操作） | 本 skill | [references/authoring-standards.md](references/authoring-standards.md) |
 | **自我沉淀闭环**（每次对话结束检查沉淀回本 skill，用户确认后修改） | 本 skill | 见下方「自我沉淀闭环」章节；生成的 skill 同样内嵌 |
 | **提示词工程规范**（五段式/清晰指令/标签分离/输出模板/少样本/防幻觉） | 本 skill | [references/prompt-engineering.md](references/prompt-engineering.md) |
 
@@ -93,7 +93,7 @@ uv run <skill_dir>/scripts/ensure_dependency.py --workdir <workdir>    # 无 uv 
 - `status=error` → 把 `hint` 告知用户（网络受限时可设镜像/代理，或用
   `SKILL_CREATOR_PLUS_DEP_PATH` 指向本地已有副本，详见
   [references/dependency.md](references/dependency.md)）；依赖未就绪**不得进入编写阶段**
-- 安装/发现位置固定为项目级：`<workdir>/.agents/skills/skill-creator`
+- 安装/发现位置固定为项目级：`<workdir>/.agents/runtime/skills/skill-creator`
 
 ## 1. 主流程：门禁状态机（严格遵守，禁止跳步）
 
@@ -162,9 +162,9 @@ SKILL.md 模板创建。**七条硬规范**（评审门会检查）：
 3. **依赖优先 uv**：需要第三方库时用 PEP 723 内联声明（`# /// script`），`uv run` 隔离执行；
    能用标准库就用标准库
 4. **环境信息集中管理**：账号/密码/令牌等一律不写进 skill；键值配置存
-   `<运行时工作空间>/.agents/.env`（键名清单在需求澄清时确定），由 `env_utils.py` 统一读写；
-   浏览器登录态存 `.agents/.profiles/<skill-name>/chrome`，结构化配置存
-   `.agents/.config/<skill-name>/`；三者均属环境信息，非产物：不入 git、不进 out、不参与 15 天清理
+   `<运行时工作空间>/.agents/runtime/.env`（键名清单在需求澄清时确定），由 `env_utils.py` 统一读写；
+   浏览器登录态存 `.agents/runtime/profiles/<skill-name>/chrome`，结构化配置存
+   `.agents/runtime/.config/<skill-name>/`；三者均属环境信息，非产物：不入 git、不进 out、不参与 15 天清理
 5. **重复操作脚本化**：同一逻辑预计出现 ≥2 次、固定多步序列、可客观验证的转换 → 写成脚本，
    AI 只负责调用与解释，不做重复搬运
 6. **提示词工程写法**：SKILL.md 按五段式架构组织（角色/背景/规则/格式/示例），
@@ -219,7 +219,7 @@ uv run <skill_dir>/scripts/review_checklist.py --skill <target> --workdir <workd
 ```bash
 uv run <skill_dir>/scripts/env_utils.py missing --keys KEY1,KEY2 --workdir <workdir>   # 查缺
 # → 向用户逐项询问缺失键（一次只问一个；说明用途与是否敏感），用户输入后：
-uv run <skill_dir>/scripts/env_utils.py set KEY1=<值> KEY2=<值> --workdir <workdir>    # 写入 .agents/.env
+uv run <skill_dir>/scripts/env_utils.py set KEY1=<值> KEY2=<值> --workdir <workdir>    # 写入 .agents/runtime/.env
 uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>           # 防止密钥入库
 ```
 

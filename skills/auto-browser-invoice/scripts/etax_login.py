@@ -123,7 +123,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=bs.DEFAULT_PORT)
     parser.add_argument("--profile-dir", default=str(bs.DEFAULT_PROFILE))
     parser.add_argument("--url", default=None, help="覆盖电子税务局首页 URL")
-    parser.add_argument("--workdir", default=".", help="读取 <workdir>/.agents/.env")
+    parser.add_argument("--workdir", default=".", help="读取 <workdir>/.agents/runtime/.env")
     args = parser.parse_args()
     c.setup_utf8()
 

@@ -1,6 +1,6 @@
 ---
 name: auto-windows-dingding
-description: Windows 上通过钉钉官方 CLI「dws」（DingTalk Workspace CLI）完成三类操作。①发单聊消息：发送前用 dws auth status 检查登录；单人用 dws chat +dm（按姓名自动解析 openDingTalkId），多人逐一群发同一条消息用 dws chat +broadcast；姓名匹配到多人时先用 dws contact +lookup 按部门/职位区分再确认；发送结果以 JSON 输出核验，失败不自动重试。②读取 AI 听记（会议/妙记）并生成会议总结：用 dws minutes +search/+latest 定位会议，+detail 读取摘要、关键词、行动项，+transcript 读取逐字稿，AI 生成结构化 Markdown 总结写入运行时工作空间 .agents/out/YYYYMMDD/auto-windows-dingding/meetings/（非 git 托管产物目录）。③考勤周期工时核算并自动发送报告：配置保存在运行时工作空间 .agents/.env（键值配置，环境信息非产物；首次触发时询问用户并写入），运行 scripts/attendance_period_hours.py 经 dws 只读拉取排班/打卡/审批，核算全周期应需工时、截止今日应累计、实际打卡时长与逐日扣除休息后达标情况，报告默认经 dws 发给 .env 指定的单聊联系人（chat +dm）或群（chat +send-to-group）。当用户要求给钉钉联系人/同事发消息、发通知，要求读取、总结指定钉钉会议/听记，或询问考勤周期共需多少小时、应累计多少工时、实际打卡多久、每天扣除休息后是否达标、工时达标核对时使用。
+description: Windows 上通过钉钉官方 CLI「dws」（DingTalk Workspace CLI）完成三类操作。①发单聊消息：发送前用 dws auth status 检查登录；单人用 dws chat +dm（按姓名自动解析 openDingTalkId），多人逐一群发同一条消息用 dws chat +broadcast；姓名匹配到多人时先用 dws contact +lookup 按部门/职位区分再确认；发送结果以 JSON 输出核验，失败不自动重试。②读取 AI 听记（会议/妙记）并生成会议总结：用 dws minutes +search/+latest 定位会议，+detail 读取摘要、关键词、行动项，+transcript 读取逐字稿，AI 生成结构化 Markdown 总结写入运行时工作空间 .agents/out/YYYYMMDD/auto-windows-dingding/meetings/（非 git 托管产物目录）。③考勤周期工时核算并自动发送报告：配置保存在运行时工作空间 .agents/runtime/.env（键值配置，环境信息非产物；首次触发时询问用户并写入），运行 scripts/attendance_period_hours.py 经 dws 只读拉取排班/打卡/审批，核算全周期应需工时、截止今日应累计、实际打卡时长与逐日扣除休息后达标情况，报告默认经 dws 发给 .env 指定的单聊联系人（chat +dm）或群（chat +send-to-group）。当用户要求给钉钉联系人/同事发消息、发通知，要求读取、总结指定钉钉会议/听记，或询问考勤周期共需多少小时、应累计多少工时、实际打卡多久、每天扣除休息后是否达标、工时达标核对时使用。
 compatibility: Windows 10/11；已安装并登录 dws CLI（dws.exe，默认在 %USERPROFILE%\.local\bin）；Python 3.7+（考勤核算脚本，要求 dws 在 PATH）；AI 需 Bash。
 metadata:
   author: AI-Redfish
@@ -25,7 +25,7 @@ metadata:
 10. **考勤只读**：考勤核算只调用 attendance 只读命令与核算脚本；不提交审批、不改排班、不写任何考勤配置。
 11. **考勤身份核对**：多组织时所有考勤 dws 命令显式带 `--profile corpId:userId`；以脚本 stderr `[身份]` 行核对组织与用户，正确后才能转述结果。
 12. **考勤数据如实转述**：异常流水、缺卡、无排班 warning 按脚本输出原样报告；不达标日不解读为达标，不为凑达标改口径重跑。
-13. **报告发送常设授权**：考勤报告的收件人与口径保存在运行时工作空间 `.agents/.env`（键值配置，环境信息，非产物，不入 git）。`.env` 配置的收件人视为用户对考勤报告的常设发送授权；群发送（`+send-to-group`）仅限考勤报告。变更收件人或口径须用户明确说明并同步更新 `.env`；发送失败不自动重试。
+13. **报告发送常设授权**：考勤报告的收件人与口径保存在运行时工作空间 `.agents/runtime/.env`（键值配置，环境信息，非产物，不入 git）。`.env` 配置的收件人视为用户对考勤报告的常设发送授权；群发送（`+send-to-group`）仅限考勤报告。变更收件人或口径须用户明确说明并同步更新 `.env`；发送失败不自动重试。
 
 ## 发送流程
 
@@ -108,7 +108,7 @@ metadata:
 
 **首次触发初始化（.env）**
 
-配置保存在运行时工作空间 `.agents/.env`（键值配置，环境信息，非产物，不入 git，与同工作空间其他 skill 共用）。`.env` 缺失或缺关键字段时，一次性问全以下内容并写入，之后不再重复问：目标组织（`ATT_PROFILE`=corpId:userId 优先，或 `ATT_ORG`=组织名）、考勤周期（`ATT_PERIOD_START`/`ATT_PERIOD_END`，格式 MM-DD，跨年周期按实际起止填）、每日标准小时（`ATT_DAILY_HOURS`，默认 8）、每日扣休小时（`ATT_DEDUCT_HOURS`，默认 1.5）、报告收件人（`REPORT_TARGET_TYPE`：dm=单聊/group=群；`REPORT_TARGET`：姓名/花名或群名）。用户明确要求改配置时更新对应字段。
+配置保存在运行时工作空间 `.agents/runtime/.env`（键值配置，环境信息，非产物，不入 git，与同工作空间其他 skill 共用）。`.env` 缺失或缺关键字段时，一次性问全以下内容并写入，之后不再重复问：目标组织（`ATT_PROFILE`=corpId:userId 优先，或 `ATT_ORG`=组织名）、考勤周期（`ATT_PERIOD_START`/`ATT_PERIOD_END`，格式 MM-DD，跨年周期按实际起止填）、每日标准小时（`ATT_DAILY_HOURS`，默认 8）、每日扣休小时（`ATT_DEDUCT_HOURS`，默认 1.5）、报告收件人（`REPORT_TARGET_TYPE`：dm=单聊/group=群；`REPORT_TARGET`：姓名/花名或群名）。用户明确要求改配置时更新对应字段。
 
 **周期解析**：用户给完整日期时直接使用并优先于 .env。否则把 .env 的 MM-DD 以今天为锚解析为完整日期：起 MM-DD 晚于止 MM-DD 视为跨年周期（start 取上一年）；今天已过本周期 end 则整体后移一年；今天早于 start 则整体前移一年。解析结果向用户复述后再核算。
 

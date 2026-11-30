@@ -67,7 +67,7 @@ metadata:
 
 ## 环境信息
 
-本 skill **不需要任何账号/密码/令牌**，无 `.agents/.env` 键。
+本 skill **不需要任何账号/密码/令牌**，无 `.agents/runtime/.env` 键。
 
 ## 场景 A：生成动森风婚礼请柬 H5
 

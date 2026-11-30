@@ -46,7 +46,7 @@ def workspace_root() -> Path:
 
 def profiles_dir() -> Path:
     """浏览器登录态目录（环境信息，非产物，不入 git）：
-    .agents/.profiles/auto-browser-boss/chrome。"""
+    .agents/runtime/profiles/auto-browser-boss/chrome。"""
     d = workspace_root() / ".agents" / ".profiles" / "auto-browser-boss" / "chrome"
     d.mkdir(parents=True, exist_ok=True)
     return d
@@ -76,7 +76,7 @@ ENV_KEYS = {
 
 
 def load_env() -> dict:
-    """读取工作空间 .agents/.env 的 BOSS_* 键；返回配置 dict（含默认值）。"""
+    """读取工作空间 .agents/runtime/.env 的 BOSS_* 键；返回配置 dict（含默认值）。"""
     env = dict(ENV_KEYS)
     f = workspace_root() / ".agents" / ".env"
     if f.exists():
@@ -92,7 +92,7 @@ def load_env() -> dict:
 
 
 def write_env(updates: dict) -> Path:
-    """把 BOSS_* 配置写入 .agents/.env（保留其他行，键已存在则替换）。"""
+    """把 BOSS_* 配置写入 .agents/runtime/.env（保留其他行，键已存在则替换）。"""
     f = workspace_root() / ".agents" / ".env"
     f.parent.mkdir(parents=True, exist_ok=True)
     lines = f.read_text(encoding="utf-8").splitlines() if f.exists() else []

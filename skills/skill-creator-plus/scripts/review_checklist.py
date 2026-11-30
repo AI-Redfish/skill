@@ -263,11 +263,11 @@ def check(skill: Path, workdir: Path) -> dict:
           "按 references/authoring-standards.md 的「输出产物 git 托管指定」模板中的"
           "「out 产物清理」条目写入「路径与输出位置约定」")
     # 环境信息三位置规范（error 级：.env + .profiles；.config 在模板中同步要求）
-    env_info = ("环境信息" in body) and (".agents/.env" in body) and (".agents/.profiles" in body)
+    env_info = ("环境信息" in body) and (".agents/runtime/.env" in body) and (".agents/runtime/profiles" in body)
     c.add("body.env_info_policy", "error", env_info,
           "环境信息指定已内嵌 | 缺少环境信息位置指定"
-          "（键值配置 .agents/.env、浏览器登录态 .agents/.profiles/<skill-name>/chrome、"
-          "结构化配置 .agents/.config/<skill-name>/；环境信息非产物：不入 git、不进 out、不参与 15 天清理）",
+          "（键值配置 .agents/runtime/.env、浏览器登录态 .agents/runtime/profiles/<skill-name>/chrome、"
+          "结构化配置 .agents/runtime/.config/<skill-name>/；环境信息非产物：不入 git、不进 out、不参与 15 天清理）",
           "在「路径与输出位置约定」中按 references/authoring-standards.md 的"
           "「输出产物 git 托管指定」模板中的「环境信息指定」条目写入三位置与不入 git 约定")
     has_ref_dir = (skill / "references").is_dir()
@@ -318,16 +318,16 @@ def check(skill: Path, workdir: Path) -> dict:
             continue
     c.add("security.secrets", "error", not hits,
           "未发现硬编码密钥 | 发现疑似硬编码密钥：" + "; ".join(hits[:5]),
-          "密钥/账号放 <workdir>/.agents/.env（env_utils.py 管理），代码从环境读取")
+          "密钥/账号放 <workdir>/.agents/runtime/.env（env_utils.py 管理），代码从环境读取")
     env_inside = [p for p in skill.rglob(".env")] + \
                  [p for p in skill.rglob(".agents") if p.is_dir()]
     c.add("security.env_location", "error", not env_inside,
           "skill 目录内无 .env/.agents | skill 目录内出现 " +
           ", ".join(str(p.relative_to(skill)) for p in env_inside),
-          ".env 属于运行时工作目录（<workdir>/.agents/.env），不随 skill 分发")
+          ".env 属于运行时工作目录（<workdir>/.agents/runtime/.env），不随 skill 分发")
 
     # --- 运行时 .env 的 gitignore 卫生（针对 workdir）---
-    env_file = workdir / ".agents" / ".env"
+    env_file = workdir / ".agents" / "runtime" / ".env"
     if env_file.is_file():
         git_root = workdir
         while not (git_root / ".git").exists() and git_root.parent != git_root:
@@ -337,14 +337,14 @@ def check(skill: Path, workdir: Path) -> dict:
         if gi.is_file():
             for line in gi.read_text(encoding="utf-8-sig", errors="replace").splitlines():
                 s = line.strip()
-                if s in (".env", ".agents/.env", ".agents/", ".agents/*", ".env*"):
+                if s in (".agents/runtime/", ".agents/out/"):
                     covered = True
                     break
         c.add("security.env_gitignored", "warn", covered,
-              ".agents/.env 已被 .gitignore 覆盖 | <workdir>/.agents/.env 存在但未被 .gitignore 覆盖",
+              ".agents/runtime/.env 已被 .gitignore 覆盖 | <workdir>/.agents/runtime/.env 存在但未被 .gitignore 覆盖",
               "运行 env_utils.py ensure-gitignore（含密钥的文件不得入库）")
     else:
-        c.add("security.env_gitignored", "warn", True, "运行时 .agents/.env 尚不存在（测试阶段收取）")
+        c.add("security.env_gitignored", "warn", True, "运行时 .agents/runtime/.env 尚不存在（测试阶段收取）")
 
     # --- 测试与元数据 ---
     has_tests = (skill / "tests").is_dir() or (skill / "evals").is_dir()

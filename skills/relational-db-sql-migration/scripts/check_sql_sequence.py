@@ -2,7 +2,7 @@
 """Read-only SQL sequence inventory: local files + GitLab target + all opened MRs.
 
 Python 3.9+, standard library; uv run or python. Configuration: process environment
-then --workdir/.agents/.env (UTF-8 key=value, never sourced as shell code).
+then --workdir/.agents/runtime/.env (UTF-8 key=value, never sourced as shell code).
 Usage: python check_sql_sequence.py --repo PATH --workdir PATH
        --target-branch origin/dev/v6.0.9.2 --database basic_platform_ops
 Exit: 0 complete snapshot, 1 sequence collisions, 2 incomplete/invalid check.
@@ -91,7 +91,7 @@ class API:
         if parsed.scheme == 'http' and not allow_http:
             raise CheckError('Plain HTTP exposes Token in transit; use HTTPS or explicitly configure GITLAB_ALLOW_HTTP=true')
         if not token or any(c in token for c in '\r\n'):
-            raise CheckError('Missing/invalid GITLAB_TOKEN; configure read_api access in ignored .agents/.env')
+            raise CheckError('Missing/invalid GITLAB_TOKEN; configure read_api access in ignored .agents/runtime/.env')
         self.base = host.rstrip('/') + '/api/v4'
         self.token, self.timeout = token, timeout
         # No proxy by default: internal credentials only go to the configured origin.
@@ -226,7 +226,7 @@ def collect(api, project, branch, repo, database, iteration):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repo', required=True, type=Path)
-    p.add_argument('--workdir', required=True, type=Path, help='Agent workspace containing .agents/.env')
+    p.add_argument('--workdir', required=True, type=Path, help='Agent workspace containing .agents/runtime/.env')
     p.add_argument('--target-branch', required=True)
     p.add_argument('--database', required=True, help='Sequence scope is one database across engines')
     args = p.parse_args(argv)

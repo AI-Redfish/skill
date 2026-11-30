@@ -18,7 +18,7 @@
 
 - 现象：多工作空间/多仓库环境下自动探测依赖失败，报告生成中断。
 - 处理：显式指定官方副本路径：
-  `--dep <workdir>/.agents/skills/skill-creator`（即 ensure_dependency.py 输出的 `path`）。
+  `--dep <workdir>/.agents/runtime/skills/skill-creator`（即 ensure_dependency.py 输出的 `path`）。
 
 ## 3. run_eval.py 的 eval-set 格式与端到端 evals.json 不同
 

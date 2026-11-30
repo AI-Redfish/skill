@@ -1,6 +1,6 @@
 # check-mermaid.py — Mermaid 全量校验（纯标准库，无第三方依赖；本地脚本，替代对预装 mmdc/Chrome 的强依赖）
 # 行为：
-#   1) .agents/.env 配置了 MMDC_PATH（或 PATH 中存在 mmdc）时：逐块真实渲染，通过标准 failures=0；
+#   1) .agents/runtime/.env 配置了 MMDC_PATH（或 PATH 中存在 mmdc）时：逐块真实渲染，通过标准 failures=0；
 #   2) 未配置时：执行内置结构化 lint（图类型、空块、未闭合、引号不配对、未加引号的 ASCII 括号/竖线/冒号、
 #      erDiagram/stateDiagram/sequenceDiagram 常见语法问题），输出 mode=lint；
 #   3) 渲染全部失败（疑似渲染环境问题，如 CHROME_PATH 缺失）时：自动回退 lint 结果并提示 WARN。
@@ -160,7 +160,7 @@ def resolve_mmdc(env_map: dict[str, str]) -> str | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Mermaid 全量校验")
     parser.add_argument("--md", required=True, help="被校验的技术文档路径")
-    parser.add_argument("--work-dir", default=None, help="skill 运行时工作目录（.agents/.env 所在目录），默认当前目录")
+    parser.add_argument("--work-dir", default=None, help="skill 运行时工作目录（.agents/runtime/.env 所在目录），默认当前目录")
     args = parser.parse_args()
 
     env_map = import_agent_env(args.work_dir)

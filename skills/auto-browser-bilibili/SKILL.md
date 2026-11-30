@@ -65,7 +65,7 @@ winget install Gyan.FFmpeg     # B 站 DASH 分离流合并用；未装时脚本
 
 ## 流程
 
-### 1. 确保浏览器会话（登录态持久化在 `<运行时工作空间>/.agents/.profiles/auto-browser-bilibili/chrome`，环境信息非产物，不入 git）
+### 1. 确保浏览器会话（登录态持久化在 `<运行时工作空间>/.agents/runtime/profiles/auto-browser-bilibili/chrome`，环境信息非产物，不入 git）
 
 ```bash
 uv run scripts/browser_session.py ensure            # 默认端口 9341
@@ -134,7 +134,7 @@ video_quality: "1080P 高清"    # width / height / duration / page 另列
 
 1. **Chrome 136+**：默认 profile 下 `--remote-debugging-port` 被静默禁用；
    必须独立 `--user-data-dir`（browser_session.py 已用工作空间
-   `.agents/.profiles/auto-browser-bilibili/chrome`）。
+   `.agents/runtime/profiles/auto-browser-bilibili/chrome`）。
 2. **DASH 流下载 403**：bilivideo CDN 校验 Referer，必须带
    `Referer: https://www.bilibili.com/`（脚本已内置）。
 3. **画质**：playurl 必须在页面上下文 fetch（带登录 cookie）才有高画质；

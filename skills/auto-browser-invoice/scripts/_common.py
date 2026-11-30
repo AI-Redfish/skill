@@ -4,7 +4,7 @@
 提供：
 - setup_utf8()：Windows GBK 控制台下强制 UTF-8 输出，防中文乱码
 - log()/emit_json()：日志到 stderr、JSON 到 stdout 的统一输出
-- parse_env()/load_env()：读取 <workdir>/.agents/.env（与 skill-creator-plus env_utils.py 同格式）
+- parse_env()/load_env()：读取 <workdir>/.agents/runtime/.env（与 skill-creator-plus env_utils.py 同格式）
 - find_browser()：探测本机 Chrome/Edge 可执行文件（Chrome 优先）
 - cdp_url()/cdp_alive()：CDP 调试端口探测
 """

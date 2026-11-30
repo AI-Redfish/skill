@@ -62,7 +62,7 @@
     {
       "id": 6,
       "prompt": "把这次消息推送需求的测试用例补进我们的测试用例库。",
-      "expected_output": ".env 未配置 QA_TESTING_CASES_DIR 时，先问用户用例库根目录（一次一个问题），确认后经 env_utils.py 写入 .agents/.env 并 ensure-gitignore；随后比对用例库（冲突/已有/缺失）并落库功能 md。",
+      "expected_output": ".env 未配置 QA_TESTING_CASES_DIR 时，先问用户用例库根目录（一次一个问题），确认后经 env_utils.py 写入 .agents/runtime/.env 并 ensure-gitignore；随后比对用例库（冲突/已有/缺失）并落库功能 md。",
       "files": [],
       "expectations": [
         "仅提出一个问题（用例库根目录），未猜测路径",

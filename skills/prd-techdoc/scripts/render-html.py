@@ -3,7 +3,7 @@
 
 仅使用 Python 标准库。Mermaid 代码块的渲染顺序：
 1. `--svg-dir` 提供了预渲染 SVG（`b01.svg`、`b02.svg` … 与文档中代码块顺序一致）时直接内联；
-2. 否则尝试调用 mmdc（`--mmdc` 或 `.agents/.env` 的 `MMDC_PATH`，再退回 PATH），
+2. 否则尝试调用 mmdc（`--mmdc` 或 `.agents/runtime/.env` 的 `MMDC_PATH`，再退回 PATH），
    配置了 `CHROME_PATH` 或 `--puppeteer-config` 时用 `-p` 传入 puppeteer 配置；
 3. 都不行时保留 Mermaid 源码块，并在图位置显示“未渲染”提示与脚本输出摘要。
 
@@ -324,10 +324,10 @@ def main() -> int:
     parser.add_argument("markdown", type=Path, help="技术文档 Markdown 路径")
     parser.add_argument("--output", type=Path, help="HTML 输出路径，默认与 Markdown 同目录同名")
     parser.add_argument("--svg-dir", type=Path, help="预渲染 SVG 目录（b01.svg、b02.svg … 与代码块顺序一致）")
-    parser.add_argument("--mmdc", help="mermaid-cli 可执行文件，默认取 .agents/.env 的 MMDC_PATH 或 PATH")
+    parser.add_argument("--mmdc", help="mermaid-cli 可执行文件，默认取 .agents/runtime/.env 的 MMDC_PATH 或 PATH")
     parser.add_argument("--puppeteer-config", type=Path, help="puppeteer 配置 JSON，用于指定本机 Chrome")
     parser.add_argument("--timeout", type=int, default=90, help="单张图渲染超时秒数，默认 90")
-    parser.add_argument("--work-dir", default=None, help=".agents/.env 所在目录，默认当前目录")
+    parser.add_argument("--work-dir", default=None, help=".agents/runtime/.env 所在目录，默认当前目录")
     parser.add_argument("--no-mermaid", action="store_true", help="不渲染 Mermaid，保留源码块")
     parser.add_argument("--force", action="store_true", help="允许覆盖已存在的 HTML")
     args = parser.parse_args()
@@ -372,7 +372,7 @@ def main() -> int:
         if renderer.enabled and renderer.mode == "mmdc" and renderer.index and renderer.failures == renderer.index:
             print(
                 "WARN RENDER_ENV_BROKEN 全部渲染失败，疑似渲染环境问题而非图表语法问题："
-                "请检查 MMDC_PATH/CHROME_PATH；--work-dir 指向 .agents/.env 所在目录（默认当前目录），"
+                "请检查 MMDC_PATH/CHROME_PATH；--work-dir 指向 .agents/runtime/.env 所在目录（默认当前目录），"
                 "指向临时目录会导致读不到 .env；可先用 check-mermaid.py 对比验证。"
             )
     return 0

@@ -48,7 +48,7 @@ def credentials(workdir):
             if not isinstance(cfg, dict):
                 raise ValueError()
             values.update({k: cfg[k] for k in keys if k in cfg})
-        env_path = Path(workdir) / ".agents/.env"
+        env_path = Path(workdir) / ".agents/runtime/.env"
         if env_path.is_file():
             for line in env_path.read_text(encoding="utf-8-sig").splitlines():
                 key, sep, value = line.removeprefix("export ").partition("=")

@@ -117,7 +117,7 @@ class TestUpdateMechanism(unittest.TestCase):
             self.assertEqual(data["status"], "installed")
             self.assertTrue(data["version"]["managed"])
             self.assertTrue(data["version"]["commit"])
-            dep = proj / ".agents" / "skills" / "skill-creator"
+            dep = proj / ".agents" / "runtime" / "skills" / "skill-creator"
             self.assertIn("v1", (dep / "SKILL.md").read_text(encoding="utf-8"))
             self.assertTrue((dep / ".scp-install.json").is_file())
             # 上游出新版 → --update 强制更新
@@ -141,7 +141,7 @@ class TestUpdateMechanism(unittest.TestCase):
             data = self._install(proj, repo, "--max-age-days", "0")
             self.assertEqual(data["status"], "ok")
             self.assertTrue(data.get("updated"))
-            dep = proj / ".agents" / "skills" / "skill-creator"
+            dep = proj / ".agents" / "runtime" / "skills" / "skill-creator"
             self.assertIn("v2", (dep / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_no_auto_update_keeps_old(self):
@@ -157,7 +157,7 @@ class TestUpdateMechanism(unittest.TestCase):
             self.assertEqual(data["status"], "ok")
             self.assertNotIn("updated", data)
             self.assertTrue(data["version"]["stale"])  # 仍会报告过期
-            dep = proj / ".agents" / "skills" / "skill-creator"
+            dep = proj / ".agents" / "runtime" / "skills" / "skill-creator"
             self.assertIn("v1", (dep / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_foreign_copy_never_touched(self):
@@ -303,6 +303,9 @@ metadata:
 - **产物 git 托管指定**：yyy 交付物**需要被 git 管理**，按项目约定落盘；
   运行数据**不需要被 git 管理**，统一输出到 `<工作目录>/.agents/out/YYYYMMDD/demo-skill/`
   （YYYYMMDD 为当天日期；非 git 托管产物目录，由 .gitignore 忽略）；用户明确指定目录时以用户为准。
+- **环境信息指定**：键值配置存 `.agents/runtime/.env`，浏览器登录态存
+  `.agents/runtime/profiles/demo-skill/chrome`，结构化配置存 `.agents/runtime/.config/demo-skill/`；
+  环境信息不入 git、不进 out、不参与清理。
 - **out 产物清理**：今日首次执行任务完成后检查一次 `.agents/out/` 下的日期目录；
   目录日期距今天超过 15 天时提示用户可删除，用户确认后才删除，AI 不自行删除；
   只检查日期目录，日期目录之外的持久数据（如浏览器登录态）不清理。
@@ -438,10 +441,12 @@ class TestEnvUtils(unittest.TestCase):
             r = run_script("env_utils.py", "ensure-gitignore", "--workdir", str(proj))
             self.assertEqual(as_json(r)["action"], "exists")
             gi = (proj / ".gitignore").read_text(encoding="utf-8")
-            self.assertIn(".agents/.env", gi)
+            self.assertIn(".agents/runtime/", gi)
+            self.assertIn(".agents/out/", gi)
+            self.assertNotIn(".agents/\n", gi)
             # 幂等更新不堆空行
             run_script("env_utils.py", "set", "K1=v1b", "--workdir", str(proj))
-            text = (proj / ".agents" / ".env").read_text(encoding="utf-8")
+            text = (proj / ".agents" / "runtime" / ".env").read_text(encoding="utf-8")
             self.assertEqual([l for l in text.splitlines() if l], ["K1=v1b", "K2=v2"])
 
 class TestGenTestReport(unittest.TestCase):

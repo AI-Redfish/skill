@@ -4,11 +4,11 @@
 
 ## 安装位置与搜索顺序
 
-固定安装到**项目级**：`<workdir>/.agents/skills/skill-creator`。搜索时按顺序探测，
+固定安装到**项目级**：`<workdir>/.agents/runtime/skills/skill-creator`。搜索时按顺序探测，
 找到即用（因此用户级已有的副本也不会重复安装）：
 
 1. 环境变量 `SKILL_CREATOR_PLUS_DEP_PATH`（离线/自备副本）
-2. `<workdir>/.agents/skills/skill-creator`（本 skill 的安装点，亦为 `npx skills add` 的 universal 位置）
+2. `<workdir>/.agents/runtime/skills/skill-creator`（本 skill 的安装点，亦为 `npx skills add` 的 universal 位置）
 3. `<workdir>/.claude/skills/skill-creator`
 4. `~/.claude/skills/skill-creator`、`~/.agents/skills/skill-creator`
 

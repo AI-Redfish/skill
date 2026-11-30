@@ -1,4 +1,4 @@
-# env.py — 读取 skill 运行时工作目录下 .agents/.env 的共享函数
+# env.py — 读取 skill 运行时工作目录下 .agents/runtime/.env 的共享函数
 # 被 check-mermaid.py / db-schema-check.py 复用。
 # 约定：UTF-8 文本，一行一个 `键=值`，支持 # 注释与成对双引号包裹。
 # 本文件只读取环境信息，一律不写入；写入由主调用方在征得用户输入后完成。
@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def import_agent_env(work_dir: str | None = None) -> dict[str, str]:
-    """读取 <work_dir>/.agents/.env，返回键值字典；文件不存在返回空字典。"""
+    """读取 <work_dir>/.agents/runtime/.env，返回键值字典；文件不存在返回空字典。"""
     base = Path(work_dir) if work_dir else Path.cwd()
     env_file = base / ".agents" / ".env"
     result: dict[str, str] = {}
