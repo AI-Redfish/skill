@@ -36,8 +36,29 @@ import _common as c  # noqa: E402
 
 BILI_REFERER = "https://www.bilibili.com/"
 BILI_URL_RE = re.compile(r"bilibili\.com", re.I)
-DEFAULT_OUT_NAME = f".agents/out/{time.strftime('%Y%m%d')}/auto-browser-bilibili/clips"  # 当天日期目录，非 git 托管产物目录
 DOWNLOAD_TIMEOUT_SEC = 600
+
+
+def _workspace_root() -> Path:
+    """运行时工作空间根：从 cwd 向上找第一个含 .agents 目录、
+    且自身路径不含 .agents 组件的目录；避免把 skill 目录（位于
+    <workspace>/.agents/skills/ 内，运行后自身会有 .agents/out）误判为根。
+    与 browser_session._workspace_root 同源，额外排除嵌套误判。找不到时回退 cwd。"""
+    cur = Path.cwd()
+    for _ in range(8):
+        if (cur / ".agents").is_dir() and ".agents" not in cur.parts:
+            return cur
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return Path.cwd()
+
+
+def _default_out_root() -> Path:
+    """默认产物目录：<workspace>/.agents/out/<当天日期>/auto-browser-bilibili/clips。
+    日期在调用时取（不在模块导入时固化），跨天长会话不会写错目录；非 git 托管。"""
+    day = time.strftime("%Y%m%d")
+    return _workspace_root() / ".agents" / "out" / day / "auto-browser-bilibili" / "clips"
 
 # 注入页面执行的提取函数。页面上下文 fetch 自带登录 cookie 与 Referer，
 # 可拿到账号可见的最高画质。逻辑与 AgentPhoto bili 扩展 PAGE_EXTRACT_BILI 同构。
@@ -154,7 +175,7 @@ def merge_dir(dir_path: Path) -> dict:
     if has_a:
         args += ["-i", str(audio)]
     args += ["-c", "copy", "-movflags", "+faststart", str(out)]
-    r = subprocess.run(args, capture_output=True, text=True)
+    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0 or not out.exists():
         raise RuntimeError("ffmpeg 合并失败: " + "\n".join((r.stderr or "").splitlines()[-5:]))
     try:
@@ -342,7 +363,7 @@ def list_pages(context) -> list[dict]:
 def main() -> int:
     c.setup_utf8()
     args = parse_args(sys.argv[1:])
-    out_root = Path(args.out).expanduser() if args.out else Path.cwd() / DEFAULT_OUT_NAME
+    out_root = Path(args.out).expanduser() if args.out else _default_out_root()
 
     if args.merge:
         if not has_ffmpeg():
