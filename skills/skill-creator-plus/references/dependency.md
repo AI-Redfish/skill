@@ -70,11 +70,12 @@ installed_at`）。`ensure_dependency.py` 据此决定是否更新：
 
 ```bash
 cd <dep> && python -m scripts.aggregate_benchmark <dir> --skill-name <name>
-cd <dep> && python -m scripts.run_eval --eval-set <json> --skill-path <path>   # 依赖 claude CLI；本环境不使用，CLI 评测改走 PI（见 testing-guide §4）
+cd <dep> && python -m scripts.run_eval --eval-set <json> --skill-path <path>   # 已改用 PI CLI：临时项目 .agents/skills/<name> + pi --approve -p（2026-11-30，见 testing-guide §4）
 python <dep>/eval-viewer/generate_review.py <workspace> --static out.html      # 独立入口，任意 cwd
 ```
 
-- `run_eval.py` / `improve_description.py` / `run_loop.py` 依赖 `claude -p`（Claude Code CLI
+- `run_eval.py` 已改用 PI CLI 实测触发（隔离临时项目 + `--approve` 信任 + JSON 事件流检测真实 read），
+  不再依赖 claude；`improve_description.py` / `run_loop.py` 仍依赖 `claude -p`（Claude Code CLI
   登录态）。本环境约束（2026-11-30）：不使用 claude CLI；确需 CLI 自动化时用 PI（`pi -p`，
   见 testing-guide §4），默认人工模拟降级，不要反复重试
 - `quick_validate.py` 依赖 PyYAML：无该包时用 `uv run --with pyyaml python -m scripts.quick_validate ...`

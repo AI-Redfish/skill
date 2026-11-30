@@ -60,7 +60,7 @@ def run_single_query(
         pi = shutil.which("pi") or shutil.which("pi.cmd")
         if not pi:
             raise RuntimeError("Pi CLI not found; trigger evaluation requires the configured Pi runtime")
-        cmd = [pi, "--no-session", "--no-mcp", "--mode", "json", "--print", query]
+        cmd = [pi, "--no-session", "--no-mcp", "--approve", "--mode", "json", "--print", query]
         if model:
             cmd.extend(["--model", model])
         env = os.environ.copy()
