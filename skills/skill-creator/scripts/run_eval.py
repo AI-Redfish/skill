@@ -67,6 +67,9 @@ class QueryOutcome:
     #: Set when the run did not complete cleanly (timeout, lost pipe, model error).
     error: str | None = None
     elapsed: float = 0.0
+    #: True when the agent worked on the task until the timeout without ever
+    #: opening the skill — still a valid "did not trigger" sample.
+    worked_until_timeout: bool = False
 
 
 def _normalized(path: Path) -> str:
@@ -163,7 +166,8 @@ def run_single_query(
         result = pi_cli.run_pi(prompt=query, cwd=workdir, model=model, flags=EVAL_FLAGS, timeout=timeout,
                                path_prefix=sandbox_bin)
         triggered = skill_read_detected(result.events, skill_dir / "SKILL.md", workdir)
-        return QueryOutcome(triggered=triggered, error=_run_error(result, triggered), elapsed=result.elapsed)
+        return QueryOutcome(triggered=triggered, error=_run_error(result, triggered), elapsed=result.elapsed,
+                            worked_until_timeout=result.timed_out and not triggered and _agent_worked(result.events))
     except Exception as exc:  # noqa: BLE001 - a failed run must still become a data point
         return QueryOutcome(triggered=False, error=f"{type(exc).__name__}: {exc}")
     finally:
@@ -171,10 +175,26 @@ def run_single_query(
         shutil.rmtree(sandbox_bin, ignore_errors=True)
 
 
+def _agent_worked(events) -> bool:
+    """True when the stream shows the agent got going (a tool call, or a finished answer)."""
+    for message in pi_cli.assistant_messages(events):
+        stop = message.get("stopReason")
+        if stop == "toolUse":
+            return True
+        if stop in ("stop", "length") and pi_cli.message_text(message).strip():
+            return True
+    return False
+
+
 def _run_error(result: pi_cli.PiResult, triggered: bool) -> str | None:
     """Describe why a run did not complete cleanly, or ``None`` when it did."""
     if result.timed_out:
-        return "timed out" if not triggered else None
+        # An agent that spent the whole budget building something without once
+        # opening the skill is a valid "did not trigger"; only a run that never
+        # got going is inconclusive.
+        if triggered or _agent_worked(result.events):
+            return None
+        return "timed out"
     if result.output_lost:
         return "stdout pipe lost: " + ("; ".join(result.read_errors) or "unknown reason")
     if not result.events:
@@ -276,6 +296,8 @@ def run_eval(
             "runs": len(counted),
             "errors": len(runs) - len(counted),
             "error_details": reasons[:3],
+            #: counted runs in which the agent worked until the timeout without reading the skill
+            "timed_out_untriggered": sum(1 for run in counted if run.worked_until_timeout),
             "pass": did_pass,
             "elapsed_seconds": round(sum(run.elapsed for run in runs), 1),
         })
@@ -344,7 +366,8 @@ def main():
             status = "PASS" if r["pass"] else "FAIL"
             rate_str = f"{r['triggers']}/{r['runs']}"
             errors = f" errors={r['errors']}" if r["errors"] else ""
-            print(f"  [{status}] rate={rate_str} expected={r['should_trigger']}{errors}: {r['query'][:70]}", file=sys.stderr)
+            cut = f" (worked to timeout untriggered: {r['timed_out_untriggered']})" if r["timed_out_untriggered"] else ""
+            print(f"  [{status}] rate={rate_str} expected={r['should_trigger']}{errors}{cut}: {r['query'][:70]}", file=sys.stderr)
         if summary["errors"]:
             print(
                 f"Note: {summary['errors']} run(s) did not complete and were excluded from the rates "
