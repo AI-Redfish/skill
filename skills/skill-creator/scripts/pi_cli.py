@@ -13,12 +13,17 @@ Design notes
   SKILL.md bodies, which can exceed the Windows command-line limit, and on
   Windows argv goes through ``cmd.exe``, which would reinterpret ``%``, ``&``
   and friends. With stdin, Pi prepends it to the first prompt, so the first
-  user message is exactly the prompt.
+  user message is exactly the prompt. Piping stdin also matters because the
+  eval workers run without a usable inherited console.
 * JSON mode reserves stdout for JSONL records and sends diagnostics to stderr.
   Only ``message_end`` events carry authoritative content; ``message_update``
   records are delta-only.
 * A failed run is reported, not silently treated as "no result": an exhausted
-  retry or a model error surfaces as :class:`PiModelError`.
+  retry or a model error surfaces as :class:`PiModelError`, and a lost pipe is
+  recorded in ``PiResult.read_errors`` and retried once.
+* Pipes are drained by our own threads. ``Popen.communicate()`` returns
+  ``None`` for a stream when its reader thread dies, which hides the cause;
+  here the exception text is kept instead.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
@@ -47,7 +53,9 @@ ISOLATION_FLAGS: tuple[str, ...] = (
 )
 
 STDERR_TAIL_CHARS = 2000
-_KILL_WAIT_SECONDS = 10
+READ_CHUNK_BYTES = 1 << 16
+DRAIN_SECONDS = 10
+KILL_WAIT_SECONDS = 10
 
 
 class PiCliError(RuntimeError):
@@ -60,7 +68,7 @@ class PiModelError(RuntimeError):
 
 @dataclass
 class PiResult:
-    """Outcome of one ``pi -p`` invocation."""
+    """Outcome of one ``pi -p`` invocation (possibly after a retry)."""
 
     events: list[dict] = field(default_factory=list)
     stderr: str = ""
@@ -68,14 +76,25 @@ class PiResult:
     timed_out: bool = False
     elapsed: float = 0.0
     command: list[str] = field(default_factory=list)
+    #: True when stdout could not be read to EOF (reader error or stuck pipe).
+    output_lost: bool = False
+    read_errors: list[str] = field(default_factory=list)
+    #: One record per attempt, oldest first, for diagnostics.
+    attempts: list[dict] = field(default_factory=list)
 
     def error_summary(self) -> str | None:
         """Human-readable failure markers, or ``None`` when none were found."""
         details = error_details(self.events)
         if self.timed_out:
-            details.insert(0, f"timed out after {self.elapsed:.0f}s")
+            details.insert(0, "timed out")
+        if self.output_lost:
+            details.append("stdout pipe lost: " + "; ".join(self.read_errors) if self.read_errors else "stdout pipe lost")
+        if self.read_errors and not self.output_lost:
+            details.extend(self.read_errors)
         if self.stderr.strip():
             details.append(f"stderr: {self.stderr.strip()[-400:]}")
+        if len(self.attempts) > 1:
+            details.append(f"retried: {self.attempts}")
         return "; ".join(details) if details else None
 
 
@@ -180,6 +199,31 @@ def final_assistant_text(events: Sequence[dict]) -> str:
     return text
 
 
+def _pump(stream, sink: list[bytes], errors: list[str], name: str) -> None:
+    """Read one pipe to EOF in chunks. A read error is recorded, never swallowed."""
+    try:
+        while True:
+            chunk = stream.read1(READ_CHUNK_BYTES)
+            if not chunk:
+                break
+            sink.append(chunk)
+    except Exception as exc:  # noqa: BLE001 - the text is the diagnostic
+        errors.append(f"{name}: {type(exc).__name__}: {exc}")
+    finally:
+        try:
+            stream.close()
+        except OSError:
+            pass
+
+
+def _feed_stdin(stream, data: bytes) -> None:
+    try:
+        stream.write(data)
+        stream.close()
+    except (BrokenPipeError, OSError):
+        pass  # the child exited without reading the prompt
+
+
 def _kill_process_tree(process: subprocess.Popen) -> None:
     """Kill the launcher and everything it spawned (the .cmd shim spawns node)."""
     if os.name == "nt":
@@ -192,9 +236,52 @@ def _kill_process_tree(process: subprocess.Popen) -> None:
     except OSError:
         pass
     try:
-        process.wait(timeout=_KILL_WAIT_SECONDS)
+        process.wait(timeout=KILL_WAIT_SECONDS)
     except subprocess.TimeoutExpired:
         pass
+
+
+def _run_once(argv, cwd, child_env, prompt_bytes: bytes, timeout: float) -> dict:
+    process = subprocess.Popen(
+        argv,
+        cwd=str(cwd),
+        env=child_env,
+        shell=os.name == "nt",
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    stdout_chunks: list[bytes] = []
+    stderr_chunks: list[bytes] = []
+    read_errors: list[str] = []
+    readers: dict[str, threading.Thread] = {}
+    for name, stream, sink in (("stdout", process.stdout, stdout_chunks), ("stderr", process.stderr, stderr_chunks)):
+        thread = threading.Thread(target=_pump, args=(stream, sink, read_errors, name), daemon=True)
+        thread.start()
+        readers[name] = thread
+    threading.Thread(target=_feed_stdin, args=(process.stdin, prompt_bytes), daemon=True).start()
+
+    timed_out = False
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        _kill_process_tree(process)
+
+    # The process is gone; give the pipes a bounded time to reach EOF. A
+    # grandchild that still holds the pipe leaves its reader thread alive.
+    deadline = time.monotonic() + DRAIN_SECONDS
+    for thread in readers.values():
+        thread.join(max(0.0, deadline - time.monotonic()))
+    stdout_lost = readers["stdout"].is_alive() or any(item.startswith("stdout:") for item in read_errors)
+    return {
+        "stdout": b"".join(stdout_chunks),
+        "stderr": b"".join(stderr_chunks),
+        "returncode": process.returncode,
+        "timed_out": timed_out,
+        "read_errors": read_errors,
+        "output_lost": stdout_lost,
+    }
 
 
 def run_pi(
@@ -204,43 +291,49 @@ def run_pi(
     model: str | None = None,
     flags: Sequence[str] = (),
     timeout: float = 300,
+    attempts: int = 2,
 ) -> PiResult:
     """Run ``pi -p`` once with ``prompt`` on stdin and return the parsed event stream.
 
     ``cwd`` should be a disposable directory: it controls which project-local
-    resources Pi discovers. Timeouts kill the process tree and set ``timed_out``.
+    resources Pi discovers. A timeout kills the process tree and sets
+    ``timed_out``. When stdout could not be read, or Pi died before emitting
+    anything, the call is retried up to ``attempts`` times in total.
     """
     cmd = build_command(model=model, flags=flags)
     child_env = os.environ.copy()
     child_env.pop("CLAUDECODE", None)
     child_env["PYTHONUTF8"] = "1"
     argv = subprocess.list2cmdline(cmd) if os.name == "nt" else cmd
-    started = time.monotonic()
+    prompt_bytes = prompt.encode("utf-8")
     result = PiResult(command=cmd)
-    try:
-        process = subprocess.Popen(
-            argv,
-            cwd=str(cwd),
-            env=child_env,
-            shell=os.name == "nt",
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-    except OSError as exc:
-        result.elapsed = time.monotonic() - started
-        raise PiCliError(f"could not start the Pi CLI ({cmd[0]}): {exc}") from exc
-
-    stdout = stderr = b""
-    try:
-        stdout, stderr = process.communicate(prompt.encode("utf-8"), timeout=timeout)
-    except subprocess.TimeoutExpired:
-        result.timed_out = True
-        _kill_process_tree(process)
-    result.returncode = process.returncode
+    started = time.monotonic()
+    attempts = max(1, attempts)
+    last: dict = {}
+    for attempt in range(1, attempts + 1):
+        try:
+            last = _run_once(argv, cwd, child_env, prompt_bytes, timeout)
+        except OSError as exc:
+            result.elapsed = time.monotonic() - started
+            raise PiCliError(f"could not start the Pi CLI ({cmd[0]}): {exc}") from exc
+        result.attempts.append({
+            "attempt": attempt,
+            "returncode": last["returncode"],
+            "timed_out": last["timed_out"],
+            "output_lost": last["output_lost"],
+            "read_errors": list(last["read_errors"]),
+        })
+        transient = last["output_lost"] or (last["returncode"] not in (0, None) and not last["stdout"])
+        if transient and not last["timed_out"] and attempt < attempts:
+            continue
+        break
     result.elapsed = time.monotonic() - started
-    result.stderr = stderr.decode("utf-8", errors="replace")[-STDERR_TAIL_CHARS:]
-    result.events = list(iter_events(stdout.decode("utf-8", errors="replace")))
+    result.returncode = last["returncode"]
+    result.timed_out = last["timed_out"]
+    result.output_lost = last["output_lost"]
+    result.read_errors = list(last["read_errors"])
+    result.stderr = last["stderr"].decode("utf-8", errors="replace")[-STDERR_TAIL_CHARS:]
+    result.events = list(iter_events(last["stdout"].decode("utf-8", errors="replace")))
     return result
 
 
@@ -256,10 +349,12 @@ def run_pi_text(*, prompt: str, model: str | None = None, flags: Sequence[str] =
     result: PiResult | None = None
     try:
         result = run_pi(prompt=prompt, cwd=workdir, model=model, flags=(*flags, *ISOLATION_FLAGS), timeout=timeout)
+        if result.timed_out or result.output_lost:
+            raise PiModelError(f"Pi run did not complete ({result.error_summary() or 'unknown reason'})")
         text = final_assistant_text(result.events)
     except (PiCliError, PiModelError) as exc:
         summary = result.error_summary() if result is not None else None
-        raise RuntimeError(f"{exc}" + (f" [{summary}]" if summary else "")) from exc
+        raise RuntimeError(str(exc) + (f" [{summary}]" if summary and summary not in str(exc) else "")) from exc
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     info: dict = {"elapsed_seconds": round(result.elapsed, 1)}
