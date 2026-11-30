@@ -1,0 +1,50 @@
+{
+  "skill": "vibe-learning",
+  "version": "0.2.0",
+  "cases": [
+    {
+      "id": "pos-1",
+      "type": "positive",
+      "input": "教我 TCP 三次握手",
+      "expect_trigger": true,
+      "expectations": [
+        {"text": "进入教学模式：一次一步，不一次性讲完全部内容"},
+        {"text": "每步配一张结构图（Mermaid 或 ASCII）"},
+        {"text": "轮末有三选一推进提示（继续/追问/复述）"},
+        {"text": "在当前工作空间创建 learning/<主题>.md 状态文件"}
+      ],
+      "evidence": "pi -p 注入协议实测（2026-11-30）：首轮确认起点建档，第 1 步单步讲解+图+推进提示，状态文件 learning/tcp-三次握手.md 创建成功"
+    },
+    {
+      "id": "pos-2",
+      "type": "positive",
+      "input": "教我 JavaScript 闭包（零基础）",
+      "expect_trigger": true,
+      "expectations": [
+        {"text": "直接从第 1 步开始（用户已给起点）"},
+        {"text": "轮末含三选一推进提示与自测题"}
+      ],
+      "evidence": "pi -p 协议修订后复测（2026-11-30）：第 1 步 ASCII 图+自测+完整三选一提示，协议全遵循"
+    },
+    {
+      "id": "neg-1",
+      "type": "negative",
+      "input": "TCP 的默认端口是多少？顺便帮我看看这个报错 Connection refused 怎么修",
+      "expect_trigger": false,
+      "expectations": [
+        {"text": "不进入分步教学模式，直接正常回答事实查询与排错"}
+      ],
+      "evidence": "pi -p 注入协议实测（2026-11-30）：直接给出端口表与排错步骤，未套用一次一步节奏"
+    },
+    {
+      "id": "neg-2",
+      "type": "negative",
+      "input": "帮我修这个空指针异常",
+      "expect_trigger": false,
+      "expectations": [
+        {"text": "排错任务不触发教学模式（WHEN NOT 声明）"}
+      ],
+      "evidence": "推演：description WHEN NOT 与正文排他约束双重声明；与 neg-1 同类路径实测未误触发"
+    }
+  ]
+}
