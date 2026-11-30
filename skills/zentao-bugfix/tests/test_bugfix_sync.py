@@ -123,10 +123,12 @@ class TestSyncNewWorktree(unittest.TestCase):
             info = bf.setup_worktree(str(local), "114", "main")
             self.assertFalse(info["synced"])
             self.assertIn("fetch", info["sync_reason"])
-            # 降级后 worktree 仍基于本地快照可用（仅 .agents 报告目录为未跟踪新增）
+            # 降级后 worktree 仍基于本地快照可用：不得出现已跟踪文件的改动。
+            # wt-init 成功时可能写入未跟踪的初始化产物（AGENTS.md、.agents/），
+            # 与远端 fetch 无关，不计入失败。
             tracked = [l for l in git("status", "--porcelain",
                                       cwd=info["wt_path"]).splitlines()
-                       if not l.startswith("?? .agents")]
+                       if not l.startswith("??")]
             self.assertEqual(tracked, [])
 
     def test_degrade_detached_base(self):

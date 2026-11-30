@@ -4,8 +4,8 @@
 每次 skill-creator-plus 触发时都必须先运行本脚本（见 SKILL.md §0）。
 
 行为：
-1. 按候选顺序搜索已安装的 skill-creator（项目级 .agents/.claude 优先，再用户级）；
-2. 未找到则自动安装到 <workdir>/.agents/runtime/skills/skill-creator：
+1. 按候选顺序搜索已安装的 skill-creator（项目级 runtime 优先，再用户级）；
+2. 未找到则自动安装到 <workdir>/.agents/skills/skill-creator：
    a) git clone --depth 1（首选，可精确控制安装位置）
    b) stdlib urllib 下载 GitHub tarball（无 git 时）
    c) npx -y skills add（最后手段，装到 .agents/ 后再复制到目标位置）
@@ -44,7 +44,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-REPO_URL = "https://github.com/anthropics/skills"
+REPO_URL = "https://github.com/AI-Redfish/skill.git"
 DEFAULT_REF = "main"
 SUBDIR = "skills/skill-creator"  # 仓库内相对路径
 MARKER_NAME = ".scp-install.json"  # 管理标记：本 skill 安装的副本才带
@@ -89,17 +89,15 @@ def is_valid_skill_creator(path: Path) -> bool:
 
 
 def candidate_paths(workdir: Path) -> list[Path]:
-    """搜索顺序：环境变量指定 > 项目级 > 用户级。"""
+    """搜索顺序：环境变量指定 > 项目级 .agents/skills > 用户级。"""
     cands: list[Path] = []
     env_path = os.environ.get("SKILL_CREATOR_PLUS_DEP_PATH", "").strip()
     if env_path:
         cands.append(Path(env_path).expanduser())
     home = Path.home()
     for base in (
-        workdir / ".agents" / "runtime" / "skills",   # 安装点；亦为 npx skills 的 universal 位置
-        workdir / ".claude" / "skills",
-        home / ".claude" / "skills",
-        home / ".agents" / "skills",
+        workdir / ".agents" / "skills",                 # 项目级安装点
+        home / ".agents" / "skills",                 # 兼容用户级旧安装
     ):
         cands.append(Path(base / "skill-creator"))
     return cands
@@ -193,7 +191,7 @@ def install_via_git(dest: Path, ref: str, repo_url: str) -> str | None:
 
 def install_via_tarball(dest: Path, ref: str, repo_url: str) -> None:
     """无 git 时的纯标准库下载方案（仅支持 GitHub codeload 布局）。"""
-    url = f"https://codeload.github.com/anthropics/skills/tar.gz/refs/heads/{ref}"
+    url = f"https://codeload.github.com/AI-Redfish/skill/tar.gz/refs/heads/{ref}"
     if repo_url != REPO_URL:
         raise RuntimeError(f"tarball 降级仅支持官方仓库（--repo={repo_url} 请用 git 方式）")
     req = Request(url, headers={"User-Agent": MANAGED_BY})
@@ -210,12 +208,12 @@ def install_via_tarball(dest: Path, ref: str, repo_url: str) -> None:
 
 
 def install_via_skills_cli(dest: Path, workdir: Path, repo_url: str) -> None:
-    """最后手段：npx skills add 直装到项目 .agents/（即目标位置；目标不同才复制）。"""
+    """最后手段：调用 skills CLI 安装到 universal `.agents/skills/` 位置。"""
     subprocess.run(
         ["npx", "-y", "skills", "add", repo_url, "--skill", "skill-creator", "-y"],
         check=True, capture_output=True, text=True, timeout=600,
     )
-    installed = workdir / ".agents" / "runtime" / "skills" / "skill-creator"
+    installed = workdir / ".agents" / "skills" / "skill-creator"
     if not is_valid_skill_creator(installed):
         raise RuntimeError("npx skills add 后未在 .agents/skills/ 下发现 skill-creator")
     if dest.resolve() != installed.resolve():
@@ -230,10 +228,10 @@ def install_via_skills_cli(dest: Path, workdir: Path, repo_url: str) -> None:
 
 def install(workdir: Path, ref: str, repo_url: str,
             reinstall: bool = False) -> tuple[Path, str, str | None, dict]:
-    """安装/重装到 <workdir>/.agents/runtime/skills/skill-creator。
+    """安装/重装到 <workdir>/.agents/skills/skill-creator。
 
     返回 (路径, 方式, commit, 管理标记)。"""
-    dest = workdir / ".agents" / "runtime" / "skills" / "skill-creator"
+    dest = workdir / ".agents" / "skills" / "skill-creator"
     if dest.exists() and not reinstall:
         if is_valid_skill_creator(dest):
             marker = read_marker(dest) or write_marker(dest, repo_url, ref, "existing", None)
@@ -270,7 +268,7 @@ def version_info(dep: Path, marker: dict, max_age_days: int) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查/安装/更新 anthropics skill-creator 依赖")
+    parser = argparse.ArgumentParser(description="检查/安装/更新 AI-Redfish skill-creator 依赖")
     parser.add_argument("--workdir", default=".", help="用户工作目录（默认当前目录）")
     parser.add_argument("--ref", default=DEFAULT_REF, help=f"安装分支/标签（默认 {DEFAULT_REF}）")
     parser.add_argument("--repo", default=None,
@@ -309,7 +307,7 @@ def main() -> int:
             dep_root, source = found
             marker = read_marker(dep_root)
             vinfo = version_info(dep_root, marker, args.max_age_days)
-            our_install_point = dep_root == (workdir / ".agents" / "runtime" / "skills" / "skill-creator").resolve()
+            our_install_point = dep_root == (workdir / ".agents" / "skills" / "skill-creator").resolve()
             owned = vinfo["managed"] and our_install_point
             want_update = args.update or (vinfo["stale"] and not args.no_auto_update)
 

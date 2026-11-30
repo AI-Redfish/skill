@@ -18,7 +18,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-ENV_REL = Path(".agents") / ".env"
+ENV_REL = Path(".agents") / "runtime" / ".env"
 
 DEFAULT_ETAX_URL = "https://etax.hubei.chinatax.gov.cn:8443/"
 

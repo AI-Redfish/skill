@@ -4,7 +4,7 @@ description: 为 basic-platform-service SQL 归档仓库创建、同步、审查
 compatibility: 修复脚本为 Python 3.9+ 纯标准库（uv run 或 python 直跑）；预检依赖仓库内 scripts/ci/check-dict-timestamp.sh（bash）。适用于 basic-platform-service-sql 仓库（<engine>/<database>/ 归档结构，已落地 mysql/ 与 kingbase/）。
 metadata:
   author: AI-Redfish
-  version: "3.6.1"
+  version: "3.6.2"
 ---
 
 # 关系型数据库 SQL 迁移 — 多引擎 Flyway 归档编写与字典表时间字段治理
@@ -234,12 +234,13 @@ bash scripts/ci/check-dict-timestamp.sh files-from /tmp/list.txt
 ## 输出精简约束（所有落盘产物与答复通用）
 
 1. **只落盘有用的**：只把用户会直接使用的产物写到磁盘；过程稿、中间草稿、重复副本、无人引用的说明文件一律不落盘。
-2. **中间产物隔离**：确需保留的中间产物收进专门子目录或 `.agents/` 隐藏目录，不与交付产物混放；交付目录顶层只出现用户要的文件。
+2. **中间产物隔离**：确需保留的中间产物收进`.agents/out/YYYYMMDD/<skill-name>/` 日期分层目录，不与交付产物混放；交付目录顶层只出现用户要的文件。
 3. **落盘前自问**：写文件前先问"用户会直接使用它吗"；不会就不写，改为文字说明。
 4. **答复同理**：汇报只讲结论、路径、风险与待办，不复述中间过程与脚本日志。
 5. **本 skill 针对性约束**：交付物只有 SQL 变更本身（及用户要求的迁移脚本）；命中清单、对比副本、临时重建文件一律放系统临时目录或 `.agents/`，用完即删。
 
 - **产物 git 托管指定**：SQL 变更文件**需要被 git 管理**（按用户指定目录/仓库落盘并随代码提交）；修复脚本、临时清单不需要被 git 管理，放 `.agents/out/YYYYMMDD/relational-db-sql-migration/`（YYYYMMDD 为当天日期）或系统临时目录。
+- **环境信息指定**：数据库连接凭据（`MYSQL_JDBC_BASE`/`MYSQL_USER`/`MYSQL_PASSWORD`、`KB_JDBC_BASE` 等）与 GitLab 访问令牌属键值配置，存 `<运行时工作空间>/.agents/runtime/.env`，代码与命令从环境变量读取，不写死、不随 skill 分发；本 skill 当前无浏览器登录态与结构化配置需求，后续引入时分别存 `.agents/runtime/profiles/<skill-name>/chrome` 与 `.agents/runtime/.config/<skill-name>/`。环境信息不属于产物：不入 git、不进 `.agents/out/`、不参与 15 天清理；首次执行时检查运行时工作空间根 `.gitignore` 是否补齐 `.agents/out/`、`.agents/runtime/.env`、`.agents/runtime/profiles/`、`.agents/runtime/.config/` 忽略规则，缺则提示用户补齐。
 - **out 产物清理**：今日首次执行任务时检查一次 `.agents/out/` 日期目录；目录日期距今天超过 15 天提示用户可删除，用户确认后删除，AI 不自行删除；日期目录之外的持久数据不清理。
 ## 自我沉淀闭环（每次对话结束必检，最高优先级）
 

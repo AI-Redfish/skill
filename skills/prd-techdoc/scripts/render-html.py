@@ -30,7 +30,7 @@ from urllib.parse import urlsplit
 
 
 def load_agent_env(work_dir: Path) -> dict[str, str]:
-    env_file = work_dir / ".agents" / ".env"
+    env_file = work_dir / ".agents" / "runtime" / ".env"
     result: dict[str, str] = {}
     if not env_file.is_file():
         return result

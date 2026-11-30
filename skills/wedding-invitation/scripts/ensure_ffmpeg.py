@@ -2,7 +2,7 @@
 """ensure_ffmpeg.py — 探测/自动获取可用的 ffmpeg 二进制。
 
 用途: HTML→MP4 导出流水线的前置依赖。探测顺序: 系统 PATH → 本地缓存
-      (<workdir>/.agents/cache/ffmpeg/) → 从 PyPI 镜像下载 imageio-ffmpeg
+      (<workdir>/.agents/runtime/cache/ffmpeg/) → 从 PyPI 镜像下载 imageio-ffmpeg
       wheel 并提取静态二进制(内置 linux/win 双平台, 无需 root)。
       WSL 环境优先取 linux 二进制(WSL 直接 exec win exe 会报 Invalid
       argument, 见 references/tech-notes.md)。
@@ -120,7 +120,7 @@ def main() -> None:
     ap.add_argument("--force", action="store_true", help="忽略缓存强制重新获取")
     a = ap.parse_args()
 
-    cache_bin = Path(a.workdir).resolve() / ".agents" / "cache" / "ffmpeg" / exe_name()
+    cache_bin = Path(a.workdir).resolve() / ".agents" / "runtime" / "cache" / "ffmpeg" / exe_name()
     if not a.force:
         found = shutil.which("ffmpeg")
         if found and run_ok(Path(found)):

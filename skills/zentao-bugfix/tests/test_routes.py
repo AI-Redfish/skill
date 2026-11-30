@@ -47,7 +47,7 @@ class RoutingTests(unittest.TestCase):
         r.save(r.root(self.project) / "routes.json", {"rules": rules})
 
     def prepare(self, bug="101", title="ORDER failure", reuse=False):
-        cache = self.project / ".agents" / "bugfix-work" / bug
+        cache = self.project / ".agents" / "out" / "20260101" / "zentao-bugfix" / "bugfix-work" / bug
         cache.mkdir(parents=True, exist_ok=True)
         (cache / "bug.md").write_text("# Bug\n- **标题**: " + title)
         args = SimpleNamespace(project=str(self.project), bug_id=bug, base_branch=None,
@@ -87,7 +87,7 @@ class RoutingTests(unittest.TestCase):
         args = SimpleNamespace(project=str(self.project), pairs=[
             "FRONTEND_WORKSPACES=%s,%s" % (frontend, Path(self.tmp.name) / "gone")])
         self.assertEqual(bf.cmd_save_config(args), 0)
-        cache = self.project / ".agents" / "bugfix-work" / "101"
+        cache = self.project / ".agents" / "out" / "20260101" / "zentao-bugfix" / "bugfix-work" / "101"
         cache.mkdir(parents=True, exist_ok=True)
         (cache / "bug.md").write_text("# Bug\n- **标题**: ORDER failure")
         run = SimpleNamespace(project=str(self.project), bug_id="101", base_branch=None,
@@ -106,7 +106,7 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(bf.analysis_layer_attribution(rec["report_dir"]), "unparsed")
 
     def test_bug_fetch_ignores_old_env_when_json_config_absent(self):
-        env = self.project / ".agents" / ".env"
+        env = self.project / ".agents" / "runtime" / ".env"
         env.parent.mkdir(parents=True, exist_ok=True)
         env.write_text("ZENTAO_BASE_URL=https://old.test\nZENTAO_ACCOUNT=old\nZENTAO_PASSWORD=old\n")
         with patch.object(bf, "fetch_bug_v1") as fetch:
@@ -357,7 +357,7 @@ class RoutingTests(unittest.TestCase):
 
     def test_error_html_uses_current_workspace_not_target_project(self):
         self.rules([dict(self.rule, workspace=str(Path(self.tmp.name) / "missing"))])
-        cache = self.project / ".agents" / "bugfix-work" / "101"
+        cache = self.project / ".agents" / "out" / "20260101" / "zentao-bugfix" / "bugfix-work" / "101"
         cache.mkdir(parents=True)
         current = Path(self.tmp.name) / "listener"
         args = SimpleNamespace(project=str(self.project), current_workspace=str(current), bug_id="101", base_branch=None, reuse=False, force=False)

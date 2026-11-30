@@ -201,7 +201,7 @@ python3 <skill_dir>/scripts/work_experience.py dingtalk-preview --workdir <workd
 python3 <skill_dir>/scripts/work_experience.py zentao-preview --workdir <workdir>
 ```
 
-只查询禅道，输出窗口、账号、扫描数量、入选数量和 Bug ID。不生成草稿，不访问钉钉。认证复用环境变量、现有 `.agents/zentao-bugfix/routes.json` 和 `.agents/runtime/.env`；不复制密码到采集配置。查询账号必须与认证账号一致。只在认证时 POST `/tokens`，并设置 `addAction=false`；业务查询全部 GET，令牌只在内存中保存。
+只查询禅道，输出窗口、账号、扫描数量、入选数量和 Bug ID。不生成草稿，不访问钉钉。认证复用环境变量、现有 `.agents/runtime/zentao-bugfix/routes.json` 和 `.agents/runtime/.env`；不复制密码到采集配置。查询账号必须与认证账号一致。只在认证时 POST `/tokens`，并设置 `addAction=false`；业务查询全部 GET，令牌只在内存中保存。
 
 采集结果只保留 ID、产品、状态、解决人、解决时间、标题、解决类型和链接。不采集正文、评论或截图。`complete=true` 表示此次所有可访问产品的分页完成，不表示包含无权限产品，也不表示服务器提供了事务快照。扫描期间分页总数或页大小变化时失败；复核后状态仍可能再次变化。
 

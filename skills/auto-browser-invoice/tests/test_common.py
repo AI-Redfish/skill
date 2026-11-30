@@ -43,8 +43,8 @@ class TestLoadEnv(unittest.TestCase):
 
     def test_reads_utf8_with_bom(self):
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / ".agents" / ".env"
-            p.parent.mkdir()
+            p = Path(d) / ".agents" / "runtime" / ".env"
+            p.parent.mkdir(parents=True)
             p.write_text("ETAX_URL=https://etax.hubei.chinatax.gov.cn:8443/\n", encoding="utf-8-sig")
             env = c.load_env(d)
             self.assertEqual(env["ETAX_URL"], "https://etax.hubei.chinatax.gov.cn:8443/")

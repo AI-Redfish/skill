@@ -47,7 +47,7 @@ class QueryTests(unittest.TestCase):
 
     def test_credentials_reused_without_copying_and_environment_precedence(self):
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {}, clear=True):
-            root = Path(td) / ".agents"
+            root = Path(td) / ".agents" / "runtime"
             (root / "zentao-bugfix").mkdir(parents=True)
             route = root / "zentao-bugfix/routes.json"
             route.write_text(json.dumps({"config": {"ZENTAO_BASE_URL": "https://example.test/zentao", "ZENTAO_ACCOUNT": USER}}), encoding="utf-8")
@@ -61,7 +61,7 @@ class QueryTests(unittest.TestCase):
 
     def test_credentials_errors_do_not_reveal_contents(self):
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {}, clear=True):
-            root = Path(td) / ".agents/zentao-bugfix"
+            root = Path(td) / ".agents/runtime/zentao-bugfix"
             root.mkdir(parents=True)
             (root / "routes.json").write_text("{ secret-value", encoding="utf-8")
             with self.assertRaises(zq.QueryError) as caught:

@@ -1,6 +1,6 @@
 # skill-creator-plus
 
-基于 [anthropics skill-creator](https://github.com/anthropics/skills/tree/main/skills/skill-creator)
+基于 [AI-Redfish skill-creator](https://github.com/AI-Redfish/skill/tree/main/skills/skill-creator)
 的增强版 Skill 创建器（元技能）：在官方能力（骨架/打包/校验/触发评估/基准/评审页）之上，
 叠加**强制质量门禁**与**产出规范**。
 

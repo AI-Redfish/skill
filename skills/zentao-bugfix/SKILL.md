@@ -58,7 +58,7 @@ metadata:
 
 项目为 `--project` 指定的根目录。配置包括：
 
-统一配置文件：`<项目>/.agents/zentao-bugfix/routes.json`。
+统一配置文件：`<项目>/.agents/runtime/zentao-bugfix/routes.json`。
 
 - `config` 对象保存原 `.env` 的配置，所有值为字符串：`ZENTAO_BASE_URL`、`ZENTAO_ACCOUNT`、`ZENTAO_PASSWORD`、`BUGFIX_BASE_BRANCH`、`FRONTEND_WORKSPACES`，以及目标项目、Agent/模型选项。显式命令参数优先，再读取 config，最后使用已有默认值。
 - `FRONTEND_WORKSPACES` 为可选的前端只读分析工作区，多个用英文逗号分隔（如 `D:/develop/project/wukong`）。它只用于在 `analysis.md` 中判定问题归属，不影响分流与修复目标。留空时前端归属无法用本地代码验证，报告必须写明这一点。
@@ -81,7 +81,7 @@ metadata:
 
 - 新建 worktree 位于仓库同级，分支 `bugfix/<bugId>_<YYYYMMDD>`，目录将 `/` 替换成 `_`。
 - 每个 Bug 的报告位于 `<实际修复工作区>/.agents/out/<YYYYMMDD>/zentao-bugfix/<bugId>/`（YYYYMMDD 为运行日；非 git 托管产物，参与 15 天清理），含 `bug.md`、`bug-raw.json`、截图、`meta.json`、`analysis.md`/`analysis.html`、`solution.md`/`solution.html`、`fix-report.md`/`fix-report.html`；绑定模式另含 `validation.log`。读取/复用时脚本扫描 `.agents/out/*/zentao-bugfix/<bugId>/` 按日期倒序取最新；同 Bug 跨天处理时报告落在新的运行日目录，旧日期目录保留待清理。
-- `<项目>/.agents/zentao-bugfix/runs/<bugId>.json` 保存目标、运行 ID、状态、修复前 HEAD/文件与暂存信息、锁、最终 commit。report 与监听校验以此定位绑定工作区。
+- `<项目>/.agents/runtime/zentao-bugfix/runs/<bugId>.json` 保存目标、运行 ID、状态、修复前 HEAD/文件与暂存信息、锁、最终 commit。report 与监听校验以此定位绑定工作区。
 - 持久锁位于仓库实际 Git 公共管理目录的 `zentao-bugfix-locks/`；同仓库同分支以及同工作区均互斥，多监听进程共享。失败时不自动清锁。监听 Agent 会话另持有操作系统锁，进程退出自动释放活动锁，持久锁继续保护现场。
 - 新建 worktree 使用 `worktree_paths.py` 查询真实管理目录，将 `.git` 的 `gitdir:` 与管理目录的 `gitdir` 回指针改为相对路径（统一 `/`）；支持嵌套 worktree 与目录重名后缀。验证失败恢复指针原字节，保留目录/分支并返回 3。
 - Windows/WSL 共用工作区与 Git 管理目录须在同一 Windows 盘。创建后核对根目录、分支、HEAD；WSL 可发现 `git.exe` 时自动交叉验证，另一端不可用标为 `not-checked`。Linux/macOS 原生路径不宣称 Windows 可访问。
@@ -91,10 +91,10 @@ metadata:
 
 新建 worktree 创建并验证通过后、AI 修复开始前，`prepare`/`worktree` 自动初始化 AI 工作环境（内置在 `setup_worktree`，无需手动执行）：
 
-1. **skill 安装**：从 `AI-Redfish/skill` 仓库（codeload zip 整包，解包取用）安装以下 skill 到 `<worktree>/.agents/skills/`，同名目录覆盖重建：
+1. **skill 安装**：从 `AI-Redfish/skill` 仓库（codeload zip 整包，解包取用）安装以下 skill 到 `<worktree>/.agents/runtime/skills/`，同名目录覆盖重建：
    - `skill-creator-plus`
 2. **系统提示词模板**：从 `AI-Redfish/Agent` 仓库 `04.Agent开发/04.记忆与自进化/02.提示词案例` 目录（GitHub API 递归列目录 + raw 下载文件）安装：`AGENTS.md` → worktree 根目录；其余文件按相对路径并入 worktree（`.agents/` 模板进入 `worktree/.agents/`），同名覆盖，已有其他内容（含 Bug 报告目录）保留。
-3. **缓存**：下载内容缓存在 `<项目>/.agents/zentao-bugfix/cache/wt-init/`，TTL 24 小时；skill zip 缓存损坏自动删除重下。
+3. **缓存**：下载内容缓存在 `<项目>/.agents/runtime/zentao-bugfix/cache/wt-init/`，TTL 24 小时；skill zip 缓存损坏自动删除重下。
 4. **降级策略**：任一子步骤失败不阻断修复——输出 `INIT_STATUS=degraded` 与 `INIT_SKILLS_FAILED` / `INIT_PROMPT_FAILED` / `INIT_ERRORS`，状态写入 `meta.json` 与 analysis 骨架；修复报告必须说明降级原因与影响。
 5. **范围**：仅新建 worktree 执行；`--reuse` 复用与绑定（inplace）模式不初始化。
 6. **可选配置**（routes.json config 字符串值，均有内置默认值）：`WT_INIT_SKILL_ZIP_URL`、`WT_INIT_SKILLS`（逗号分隔）、`WT_INIT_PROMPT_REPO`、`WT_INIT_PROMPT_DIR`。
@@ -109,7 +109,7 @@ metadata:
 python bugfix.py prepare <bugId> [baseBranch] --project <项目目录>
 ```
 
-拉取详情/评论/截图到 `.agents/bugfix-work/<bugId>/`，匹配规则后准备工作区、复制资料并生成分析/方案骨架。读取输出 `MODE`、`RUN_ID`、`WORKTREE`、`BRANCH`、`REPORT_DIR`、`ROUTE_REASON`；不要按命名猜目标。
+拉取详情/评论/截图到 `.agents/out/YYYYMMDD/zentao-bugfix/bugfix-work/<bugId>/`，匹配规则后准备工作区、复制资料并生成分析/方案骨架。读取输出 `MODE`、`RUN_ID`、`WORKTREE`、`BRANCH`、`REPORT_DIR`、`ROUTE_REASON`；不要按命名猜目标。
 
 - 绑定模式不建分支、不创建 worktree、不同步远端；保存已有代码与暂存区快照，持久占用分支和工作区。
 - 新建模式保持既有 fetch + merge：合并远端基准到新修复分支，不更新本地基准。无远程、fetch 失败或非分支基准降级本地快照，报告注明 `SYNCED=no` 与原因。冲突自动 `merge --abort` 并返回 5，不自行重试合并。`--reuse` 不同步。
@@ -293,9 +293,9 @@ python <skill_dir>/scripts/dingtalk_listen.py retry <bugId>
 
 **resolution 门槛（默认行为）**：自动入口只处理 `resolution` 为空（`""` 或 `null`）的 Bug；有值的直接跳过，不创建 worktree 或修复报告。字段缺失、类型异常或查询失败时停止并通知。人工强制处理用 `bugfix.py prepare --allow-resolved`。不自动修改禅道状态。
 
-**结果通知**：单次入口通过 dws 向当前登录用户本人发送跳过、成功、失败和首次等待结果。修复完成必须通知；消息包含 Bug ID、结果、修复 bugfix 的工作目录、可用报告路径、提交信息与 PR 链接；失败或等待时必须包含失败/等待原因（折叠空白、凭据打码并截断后的单行摘要），不写“只失败无原因”的通知。通知不包含 Bug 原文或未经脱敏的完整错误输出，完整日志仍在启动工作区 `.agents/logs/`。发送失败写入 `.agents/logs/result-notifications.json`，下次运行入口时补发。消息使用稳定幂等键。
+**结果通知**：单次入口通过 dws 向当前登录用户本人发送跳过、成功、失败和首次等待结果。修复完成必须通知；消息包含 Bug ID、结果、修复 bugfix 的工作目录、可用报告路径、提交信息与 PR 链接；失败或等待时必须包含失败/等待原因（折叠空白、凭据打码并截断后的单行摘要），不写“只失败无原因”的通知。通知不包含 Bug 原文或未经脱敏的完整错误输出，完整日志仍在启动工作区 `.agents/runtime/logs/`。发送失败写入 `.agents/runtime/logs/result-notifications.json`，下次运行入口时补发。消息使用稳定幂等键。
 
-**修复链路（自动入口与手动一致）**：先确定性运行 prepare，再向 Agent 传入结果，Agent 不重复 prepare。Agent 正常退出后再次渲染三份 HTML，并校验本次 run_id、完整 MD、与当前正文一致的 HTML，以及绑定模式提交；HTML 缺失或过期均不能算成功。工作区异常不启动修复会话。auto_pr 开启的工作区（规则内 auto_pr=true 或 config AUTO_PR=on），绑定模式 finish 成功后运行 create-pr 自动发起 PR；PR 失败不影响提交结果，通知与汇报包含 PR 链接与 PR_STATUS。等待分支的 Bug 存 `.agents/logs/pending-bugs.json`，可用 `retry` 恢复。启动目录不同于 `TARGET_PROJECT_PATH` 时，routes.json 从目标项目读取，异常 HTML 仍写启动目录。
+**修复链路（自动入口与手动一致）**：先确定性运行 prepare，再向 Agent 传入结果，Agent 不重复 prepare。Agent 正常退出后再次渲染三份 HTML，并校验本次 run_id、完整 MD、与当前正文一致的 HTML，以及绑定模式提交；HTML 缺失或过期均不能算成功。工作区异常不启动修复会话。auto_pr 开启的工作区（规则内 auto_pr=true 或 config AUTO_PR=on），绑定模式 finish 成功后运行 create-pr 自动发起 PR；PR 失败不影响提交结果，通知与汇报包含 PR 链接与 PR_STATUS。等待分支的 Bug 存 `.agents/runtime/logs/pending-bugs.json`，可用 `retry` 恢复。启动目录不同于 `TARGET_PROJECT_PATH` 时，routes.json 从目标项目读取，异常 HTML 仍写启动目录。
 
 ## 现场证据优先级
 
@@ -329,12 +329,12 @@ python <skill_dir>/scripts/dingtalk_listen.py retry <bugId>
 - 汇报顺序：Bug ID → 根因与证据 → 问题归属 → 改动范围 → 修复内容 → 三组 MD/HTML 报告路径 → 提交状态/实际验证与遗留问题。
 - **输出精简约束（所有落盘产物与答复通用）**：
   1. 只落盘有用的：只把用户会直接使用的产物写到磁盘；过程稿、中间草稿、重复副本一律不落盘。
-  2. 中间产物隔离：交付报告进 `<工作区>/.agents/out/<YYYYMMDD>/zentao-bugfix/`（日期目录，非 git 托管产物）；routes.json、runs、缓存、锁等配置与运行状态留在 `<项目>/.agents/zentao-bugfix/`（环境信息/运行状态，非产物，位置不变）；均不随代码提交。
+  2. 中间产物隔离：交付报告进 `<工作区>/.agents/out/<YYYYMMDD>/zentao-bugfix/`（日期目录，非 git 托管产物）；routes.json、runs、缓存、锁等配置与运行状态留在 `<项目>/.agents/runtime/zentao-bugfix/`（环境信息/运行状态，非产物，位置不变）；均不随代码提交。
   3. 落盘前自问：写文件前先问"用户会直接使用它吗"；不会就不写，改为文字说明。
   4. 答复同理：汇报只讲结论、路径、风险与待办，不复述中间过程与脚本日志。
   5. 本 skill 针对性约束：交付物只有三组 MD/HTML 报告与（绑定模式的）提交；worktree、锁、缓存、日志等运行产物放 `.agents/`。
 - **产物 git 托管指定**：分析/方案/修复报告不需要被 git 管理，输出到 `<工作区>/.agents/out/<YYYYMMDD>/zentao-bugfix/<bugId>/`（YYYYMMDD 为运行日；非 git 托管产物目录）；代码修复**需要被 git 管理**（验证后按规则提交）。
-- **out 产物清理**：今日首次执行任务时检查一次 `.agents/out/` 日期目录（`YYYYMMDD*`）；目录日期距今天超过 15 天提示用户可删除，用户确认后删除，AI 不自行删除；本 skill 报告在日期目录内，随之参与清理；`<项目>/.agents/zentao-bugfix/` 配置与运行状态不在 out 下，不清理。
+- **out 产物清理**：今日首次执行任务时检查一次 `.agents/out/` 日期目录（`YYYYMMDD*`）；目录日期距今天超过 15 天提示用户可删除，用户确认后删除，AI 不自行删除；本 skill 报告在日期目录内，随之参与清理；`<项目>/.agents/runtime/zentao-bugfix/` 配置与运行状态不在 out 下，不清理。
 
 ## 自我沉淀闭环（每次对话结束必检，最高优先级）
 

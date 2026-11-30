@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import wave
 from pathlib import Path
 
@@ -146,12 +147,17 @@ class TestSynthBgm(unittest.TestCase):
 
 
 class TestEnsureFfmpeg(unittest.TestCase):
-    def test_parse_wheel_linux(self):
+    def test_parse_wheel_for_current_platform(self):
         html = ('<a href="../../packages/aa/bb/imageio_ffmpeg-0.6.0-py3-none-manylinux2014_x86_64.whl#sha256=x">'
                 '<a href="../../packages/cc/dd/imageio_ffmpeg-0.6.0-py3-none-win_amd64.whl#sha256=y">')
-        urls = ensure_ffmpeg.parse_wheel_urls(html)
-        self.assertEqual(len(urls), 1)
-        self.assertIn("manylinux", urls[0])
+        with mock.patch.object(ensure_ffmpeg.sys, "platform", "win32"):
+            win_urls = ensure_ffmpeg.parse_wheel_urls(html)
+        self.assertEqual(len(win_urls), 1)
+        self.assertIn("win_amd64", win_urls[0])
+        with mock.patch.object(ensure_ffmpeg.sys, "platform", "linux"):
+            linux_urls = ensure_ffmpeg.parse_wheel_urls(html)
+        self.assertEqual(len(linux_urls), 1)
+        self.assertIn("manylinux", linux_urls[0])
 
     def test_run_ok_missing(self):
         self.assertFalse(ensure_ffmpeg.run_ok(Path("/nonexistent/ffmpeg")))
@@ -163,7 +169,10 @@ class TestEnsureFfmpeg(unittest.TestCase):
 class TestRecordPage(unittest.TestCase):
     def test_to_node_path(self):
         self.assertIn("\\", record_page.to_node_path(Path("/mnt/d/x/y.html"), True))
-        self.assertEqual(record_page.to_node_path(Path("/tmp/a b.html"), False), "/tmp/a b.html")
+        # False 表示宿主处理 Linux 路径；在 Windows 上 Path.resolve 会映射
+        # /tmp 到当前盘符，因此与该平台实际的 pathlib 语义比较。
+        self.assertEqual(record_page.to_node_path(Path("/tmp/a b.html"), False),
+                         str(Path("/tmp/a b.html").resolve()))
 
     def test_mjs_render_modes(self):
         js = record_page.MJS_TEMPLATE

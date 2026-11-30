@@ -47,7 +47,7 @@ def make_dep_stub(root: Path) -> Path:
 
 
 class FakeRepo:
-    """本地 git 仓库夹具：模拟 anthropics/skills 的 skills/skill-creator 布局。"""
+    """本地 git 仓库夹具：模拟 AI-Redfish/skill 的 skills/skill-creator 布局。"""
 
     def __init__(self, root: Path):
         self.repo = root / "fake-skills-repo"
@@ -117,7 +117,7 @@ class TestUpdateMechanism(unittest.TestCase):
             self.assertEqual(data["status"], "installed")
             self.assertTrue(data["version"]["managed"])
             self.assertTrue(data["version"]["commit"])
-            dep = proj / ".agents" / "runtime" / "skills" / "skill-creator"
+            dep = proj / ".agents" / "skills" / "skill-creator"
             self.assertIn("v1", (dep / "SKILL.md").read_text(encoding="utf-8"))
             self.assertTrue((dep / ".scp-install.json").is_file())
             # 上游出新版 → --update 强制更新
@@ -141,7 +141,7 @@ class TestUpdateMechanism(unittest.TestCase):
             data = self._install(proj, repo, "--max-age-days", "0")
             self.assertEqual(data["status"], "ok")
             self.assertTrue(data.get("updated"))
-            dep = proj / ".agents" / "runtime" / "skills" / "skill-creator"
+            dep = proj / ".agents" / "skills" / "skill-creator"
             self.assertIn("v2", (dep / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_no_auto_update_keeps_old(self):
@@ -157,7 +157,7 @@ class TestUpdateMechanism(unittest.TestCase):
             self.assertEqual(data["status"], "ok")
             self.assertNotIn("updated", data)
             self.assertTrue(data["version"]["stale"])  # 仍会报告过期
-            dep = proj / ".agents" / "runtime" / "skills" / "skill-creator"
+            dep = proj / ".agents" / "skills" / "skill-creator"
             self.assertIn("v1", (dep / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_foreign_copy_never_touched(self):

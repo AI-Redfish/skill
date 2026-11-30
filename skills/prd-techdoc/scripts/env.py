@@ -11,7 +11,7 @@ from pathlib import Path
 def import_agent_env(work_dir: str | None = None) -> dict[str, str]:
     """读取 <work_dir>/.agents/runtime/.env，返回键值字典；文件不存在返回空字典。"""
     base = Path(work_dir) if work_dir else Path.cwd()
-    env_file = base / ".agents" / ".env"
+    env_file = base / ".agents" / "runtime" / ".env"
     result: dict[str, str] = {}
     if not env_file.is_file():
         return result

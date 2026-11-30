@@ -1,11 +1,11 @@
 ---
 name: skill-creator-plus
-description: 基于 anthropics skill-creator 的增强版 Skill 创建器（元技能）。当用户想创建、编写、开发一个新 skill，把当前对话流程沉淀为可复用的 skill，或修改、增强、评审、测试已有 skill 时使用本 skill。每次对话结束自动执行自我沉淀检查，把新经验沉淀回本 skill；并由它创建的 skill 同样内嵌沉淀自进化能力。它在官方 skill-creator 的骨架生成、评审、打包、触发评估与测试报告能力之上，增加强制质量门禁：skill 编写完成后必须先通过「机器检查 + AI 双评审」，评审置信度达到 95% 才允许进入测试；测试需要账号等环境信息时提示用户输入并保存到运行时工作空间 .agents/runtime/.env；测试不通过则修改后重新评审，直到通过；测试通过后调用官方 skill-creator 脚本生成测试报告。产出的 skill 遵循：脚本优先 Python + uv（PEP 723）管理依赖、重复操作优先脚本化、环境信息集中存运行时工作空间 .agents/runtime/.env（键值配置）、.agents/runtime/profiles/<skill-name>/（浏览器登录态）、.agents/runtime/.config/<skill-name>/（结构化配置），均不入产物目录、不入 git。用户说「帮我写一个 skill」「创建/开发一个技能」「做一个 skill」「把这个流程做成 skill」「评审/测试这个 skill」「生成 skill 测试报告」时都应使用。
-compatibility: 脚本为 Python 3.9+ 纯标准库（python 直跑或 uv run 均可）；首次使用需网络安装依赖 skill（git clone 优先，备选 stdlib 下载 zip、npx skills add），安装到 <工作目录>/.agents/runtime/skills/skill-creator；可选环境变量 SKILL_CREATOR_PLUS_DEP_PATH 指定本地已有副本实现离线。
+description: 基于 AI-Redfish/skill-creator 的增强版 Skill 创建器（元技能）。当用户想创建、编写、开发一个新 skill，把当前对话流程沉淀为可复用的 skill，或修改、增强、评审、测试已有 skill 时使用本 skill。每次对话结束自动执行自我沉淀检查，把新经验沉淀回本 skill；并由它创建的 skill 同样内嵌沉淀自进化能力。它在官方 skill-creator 的骨架生成、评审、打包、触发评估与测试报告能力之上，增加强制质量门禁：skill 编写完成后必须先通过「机器检查 + AI 双评审」，评审置信度达到 95% 才允许进入测试；测试需要账号等环境信息时提示用户输入并保存到运行时工作空间 .agents/runtime/.env；测试不通过则修改后重新评审，直到通过；测试通过后调用官方 skill-creator 脚本生成测试报告。产出的 skill 遵循：脚本优先 Python + uv（PEP 723）管理依赖、重复操作优先脚本化、环境信息集中存运行时工作空间 .agents/runtime/.env（键值配置）、.agents/runtime/profiles/<skill-name>/（浏览器登录态）、.agents/runtime/.config/<skill-name>/（结构化配置），均不入产物目录、不入 git。用户说「帮我写一个 skill」「创建/开发一个技能」「做一个 skill」「把这个流程做成 skill」「评审/测试这个 skill」「生成 skill 测试报告」时都应使用。
+compatibility: 脚本为 Python 3.9+ 纯标准库（python 直跑或 uv run 均可）；首次使用需网络安装依赖 skill（git clone 优先，备选 stdlib 下载 zip、npx skills add），安装到 <工作目录>/.agents/skills/skill-creator；可选环境变量 SKILL_CREATOR_PLUS_DEP_PATH 指定本地已有副本实现离线。
 metadata:
   author: AI-Redfish
   version: "1.4.0"
-  depends-on: anthropics/skills 的 skill-creator
+  depends-on: AI-Redfish/skill 的 skill-creator
 ---
 
 # skill-creator-plus — 带强制门禁的增强版 Skill 创建器
@@ -13,7 +13,7 @@ metadata:
 > 来源：本地副本复制自 `D:\develop\GitNote\AI-Redfish\skill\skills\skill-creator-plus`，上游 https://github.com/AI-Redfish/skill ，2026-11-03 经 skillguard 扫描后安装。
 
 帮用户**设计、编写、评审、测试、出报告、交付**一个新 skill。本 skill 是
-anthropics skill-creator 的增强层，不是替代品：
+AI-Redfish skill-creator 的增强层，不是替代品：
 
 | 能力 | 来源 | 说明 |
 |---|---|---|
@@ -93,7 +93,7 @@ uv run <skill_dir>/scripts/ensure_dependency.py --workdir <workdir>    # 无 uv 
 - `status=error` → 把 `hint` 告知用户（网络受限时可设镜像/代理，或用
   `SKILL_CREATOR_PLUS_DEP_PATH` 指向本地已有副本，详见
   [references/dependency.md](references/dependency.md)）；依赖未就绪**不得进入编写阶段**
-- 安装/发现位置固定为项目级：`<workdir>/.agents/runtime/skills/skill-creator`
+- 安装/发现位置固定为项目级：`<workdir>/.agents/skills/skill-creator`
 
 ## 1. 主流程：门禁状态机（严格遵守，禁止跳步）
 
@@ -280,7 +280,7 @@ uv run <skill_dir>/scripts/gen_test_report.py --workspace <workspace> \
 
 1. **只落盘有用的**：只把用户会直接使用的产物写到磁盘；过程稿、中间草稿、
    重复副本、无人引用的说明文件一律不落盘。
-2. **中间产物隔离**：确需保留的中间产物收进专门子目录或 `.agents/` 隐藏目录，
+2. **中间产物隔离**：确需保留的中间产物收进`.agents/out/YYYYMMDD/<skill-name>/` 日期分层目录，
    不与交付产物混放；交付目录顶层只出现用户要的文件。
 3. **落盘前自问**：写文件前先问"用户会直接使用它吗"；不会就不写，改为文字说明。
 4. **答复同理**：汇报只讲结论、路径、风险与待办，不复述中间过程与脚本日志。

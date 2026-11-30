@@ -38,7 +38,7 @@ def make_info(report_dir):
 class TestScaffoldAnalysis(unittest.TestCase):
     def test_skeleton_has_analysis_first_note_and_markers(self):
         with tempfile.TemporaryDirectory() as td:
-            rd = Path(td) / ".agents" / "zentao-bugfix" / "123"
+            rd = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "123"
             rd.mkdir(parents=True)
             path = bf.scaffold_analysis({}, [], [], make_info(rd),
                                         "http://zentao.example.com", "123")
@@ -54,7 +54,7 @@ class TestScaffoldAnalysis(unittest.TestCase):
 
     def test_existing_not_overwritten(self):
         with tempfile.TemporaryDirectory() as td:
-            rd = Path(td) / ".agents" / "zentao-bugfix" / "123"
+            rd = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "123"
             rd.mkdir(parents=True)
             bf.scaffold_analysis({}, [], [], make_info(rd),
                                  "http://zentao.example.com", "123")
@@ -89,7 +89,7 @@ class TestScaffoldSolution(unittest.TestCase):
 
     def test_skeleton_and_status(self):
         with tempfile.TemporaryDirectory() as td:
-            rd = Path(td) / ".agents" / "zentao-bugfix" / "123"
+            rd = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "123"
             rd.mkdir(parents=True)
             path = bf.scaffold_solution({"title": "t"}, make_info(rd), "123")
             text = Path(path).read_text(encoding="utf-8")
@@ -104,7 +104,7 @@ class TestScaffoldSolution(unittest.TestCase):
 
     def test_existing_not_overwritten(self):
         with tempfile.TemporaryDirectory() as td:
-            rd = Path(td) / ".agents" / "zentao-bugfix" / "123"
+            rd = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "123"
             rd.mkdir(parents=True)
             bf.scaffold_solution({}, make_info(rd), "123")
             done = rd / "solution.md"
@@ -133,7 +133,7 @@ class TestFrontendAttributionSection(unittest.TestCase):
     """问题归属：骨架必填章节 + 结论行提取 + 前端工作区只读分析声明。"""
 
     def _scaffold(self, td, frontend=None):
-        rd = Path(td) / ".agents" / "zentao-bugfix" / "123"
+        rd = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "123"
         rd.mkdir(parents=True)
         info = make_info(rd)
         if frontend is not None:
@@ -167,7 +167,7 @@ class TestFrontendAttributionSection(unittest.TestCase):
 
     def test_solution_requires_consistent_landing_zone(self):
         with tempfile.TemporaryDirectory() as td:
-            rd = Path(td) / ".agents" / "zentao-bugfix" / "123"
+            rd = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "123"
             rd.mkdir(parents=True)
             path = bf.scaffold_solution({"title": "t"}, make_info(rd), "123")
             text = Path(path).read_text(encoding="utf-8")
@@ -218,7 +218,7 @@ class TestAnalysisLayerAttribution(unittest.TestCase):
 
     def test_default_skeleton_is_not_a_conclusion(self):
         with tempfile.TemporaryDirectory() as td:
-            rd = Path(td) / ".agents" / "zentao-bugfix" / "123"
+            rd = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "123"
             rd.mkdir(parents=True)
             bf.scaffold_analysis({}, [], [], make_info(rd), "http://z", "123")
             # 骨架里的「填写要求」行包含候选词，但不得被当成结论
@@ -285,7 +285,7 @@ class TestChangeScopeGuard(unittest.TestCase):
 
     def test_scope_line_is_required_and_parsed(self):
         with tempfile.TemporaryDirectory() as td:
-            rd = Path(td) / ".agents" / "zentao-bugfix" / "101"
+            rd = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "101"
             rd.mkdir(parents=True)
             bf.scaffold_analysis({}, [], [], make_info(rd), "http://z", "101")
             self.assertEqual(bf.analysis_change_scope(str(rd)), "unparsed")

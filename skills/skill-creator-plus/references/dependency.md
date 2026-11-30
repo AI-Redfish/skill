@@ -1,16 +1,15 @@
-# 依赖：anthropics skill-creator
+# 依赖：AI-Redfish skill-creator
 
 本 skill 的运行依赖。每次触发先跑 `scripts/ensure_dependency.py`（SKILL.md §0）。
 
 ## 安装位置与搜索顺序
 
-固定安装到**项目级**：`<workdir>/.agents/runtime/skills/skill-creator`。搜索时按顺序探测，
+固定安装到项目级 `<workdir>/.agents/skills/skill-creator`。所有 skill 安装在 `.agents/skills/` 下。搜索时按顺序探测，
 找到即用（因此用户级已有的副本也不会重复安装）：
 
 1. 环境变量 `SKILL_CREATOR_PLUS_DEP_PATH`（离线/自备副本）
-2. `<workdir>/.agents/runtime/skills/skill-creator`（本 skill 的安装点，亦为 `npx skills add` 的 universal 位置）
-3. `<workdir>/.claude/skills/skill-creator`
-4. `~/.claude/skills/skill-creator`、`~/.agents/skills/skill-creator`
+2. `<workdir>/.agents/skills/skill-creator`（本 skill 的安装点）
+3. `~/.agents/skills/skill-creator`、`~/.agents/skills/skill-creator`（用户级兼容位置）
 
 有效性判定：目录含 `SKILL.md` 且 frontmatter `name: skill-creator`。
 
@@ -18,9 +17,9 @@
 
 | 顺序 | 方式 | 说明 |
 |---|---|---|
-| 1 | `git clone --depth 1 https://github.com/anthropics/skills` | 首选；可精确控制安装位置 |
+| 1 | `git clone --depth 1 https://github.com/AI-Redfish/skill.git` | 首选；可精确控制安装位置 |
 | 2 | stdlib 下载 GitHub tarball（codeload） | 无 git 环境 |
-| 3 | `npx -y skills add ... --skill skill-creator` | 最后手段；CLI 直装 `.agents/`（即安装点，目标不同才复制） |
+| 3 | `npx -y skills add ... --skill skill-creator` | 最后手段；CLI 使用其 universal 目录 `.agents/skills/`，随后复制到 `.agents/runtime/skills/`；不得把该 CLI 目录当作本项目依赖位置 |
 
 三种都失败 → 提示用户：检查网络/代理，或手动放置副本后设
 `SKILL_CREATOR_PLUS_DEP_PATH=<副本路径>` 重跑。**依赖未就绪不得进入编写。**
@@ -39,7 +38,7 @@ installed_at`）。`ensure_dependency.py` 据此决定是否更新：
 | 副本龄期 ≥ `--max-age-days`（默认 14 天） | 自动静默更新（重新拉取并替换，重探能力表）；失败/离线**不阻断**，沿用旧版并输出 `update_failed` |
 | `--update` | 立即强制更新（不论龄期） |
 | `--no-auto-update` | 本次跳过自动更新，仍在 `version.stale` 报告过期 |
-| 副本无管理标记（env 变量指向、~/.claude 等外部副本） | **一律不更新**，只报告 `version.managed=false`；需接管时删除该副本重跑 |
+| 副本无管理标记（env 变量指向或用户级外部副本） | **一律不更新**，只报告 `version.managed=false`；需接管时删除该副本重跑 |
 
 注意：更新 = 整体替换并重探能力表，官方上游若有 breaking change，
 `missing_capabilities` 变化会自动反映在输出里，按上表降级方案处理即可。

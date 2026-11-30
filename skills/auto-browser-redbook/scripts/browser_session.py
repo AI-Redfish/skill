@@ -59,7 +59,7 @@ def _workspace_root() -> Path:
 
 
 # 浏览器登录态（环境信息，非产物，不入 git）：.agents/runtime/profiles/<skill名>/chrome
-DEFAULT_PROFILE = _workspace_root() / ".agents" / ".profiles" / "auto-browser-redbook" / "chrome"
+DEFAULT_PROFILE = _workspace_root() / ".agents" / "runtime" / "profiles" / "auto-browser-redbook" / "chrome"
 
 
 def _session_path(profile_dir: Path) -> Path:

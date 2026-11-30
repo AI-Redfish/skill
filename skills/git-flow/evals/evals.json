@@ -77,7 +77,7 @@
         "读取 references/github-docs-assets.md",
         "按可达性回退，不无限重试 raw",
         "不把 HTML/JSON 错误页当 Markdown",
-        "产物放工作目录 .agents/out/git-flow/<来源名>/"
+        "产物放工作目录 .agents/out/YYYYMMDD/git-flow/<来源名>/"
       ]
     },
     {

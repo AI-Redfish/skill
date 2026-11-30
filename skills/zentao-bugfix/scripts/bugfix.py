@@ -12,7 +12,7 @@ zentao-bugfix skill 唯一脚本入口 —— 把所有确定性步骤脚本化�
 无 uv 时可直接：
     python3 scripts/bugfix.py <子命令>
 
-配置文件：<项目工作空间>/.agents/zentao-bugfix/routes.json 的 config 对象（字符串值）：
+配置文件：<项目工作空间>/.agents/runtime/zentao-bugfix/routes.json 的 config 对象（字符串值）：
     ZENTAO_BASE_URL=http://host:port
     ZENTAO_ACCOUNT=xxx
     ZENTAO_PASSWORD=xxx
@@ -91,9 +91,9 @@ zentao-bugfix skill 唯一脚本入口 —— 把所有确定性步骤脚本化�
       不碰主工作空间；--reuse 复用时不同步。
     - worktree 环境初始化：**新建** worktree 后自动安装 AI 工作环境再交给修复
       会话——从 GitHub（codeload zip / API + raw）安装指定 skill 到
-      <worktree>/.agents/skills/，安装系统提示词模板（AGENTS.md → worktree 根、
+      <worktree>/.agents/runtime/skills/，安装系统提示词模板（AGENTS.md → worktree 根、
       .agents/ 模板 → worktree/.agents/ 合并覆盖）；下载缓存在
-      <项目>/.agents/zentao-bugfix/cache/（TTL 24 小时）；任一子步骤失败不阻断
+      <项目>/.agents/runtime/zentao-bugfix/cache/（TTL 24 小时）；任一子步骤失败不阻断
       修复，输出并标注 INIT_STATUS=degraded，报告说明降级原因；--reuse 复用、
       绑定（inplace）模式不初始化。
 
@@ -414,7 +414,7 @@ def fetch_bug_full(project_dir, bug_id, out_dir=None, skip_resolved=False):
             raise ResolutionStop(state)
     html_chunks = [bug.get("steps") or ""] + [a.get("comment") or "" for a in actions]
     rel_urls = extract_image_urls(*html_chunks)
-    work_dir = os.path.abspath(out_dir or os.path.join(project_dir, ".agents", "bugfix-work", bug_id))
+    work_dir = os.path.abspath(out_dir or os.path.join(project_dir, ".agents", "out", datetime.date.today().strftime("%Y%m%d"), "zentao-bugfix", "bugfix-work", bug_id))
     images = []
     if rel_urls:
         if not classic:
@@ -806,7 +806,7 @@ def _wt_init_cfg(cfg, key):
 
 
 def _wt_init_cache_path(project_dir, name):
-    d = os.path.join(os.path.abspath(project_dir), ".agents", "zentao-bugfix",
+    d = os.path.join(os.path.abspath(project_dir), ".agents", "runtime", "zentao-bugfix",
                      "cache", "wt-init")
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, name)
@@ -857,7 +857,7 @@ def _wt_init_skill_zip_bytes(project_dir, zip_url):
 
 
 def _wt_init_extract_skills(zip_bytes, wt_path, skills):
-    """从仓库 zip 解出指定 skill 目录到 <worktree>/.agents/skills/（覆盖安装）。"""
+    """从仓库 zip 解出指定 skill 目录到 <worktree>/.agents/runtime/skills/（覆盖安装）。"""
     installed, failed = [], []
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
         names = zf.namelist()
@@ -870,7 +870,7 @@ def _wt_init_extract_skills(zip_bytes, wt_path, skills):
             if not members:
                 failed.append("%s(zip中不存在)" % name)
                 continue
-            target = os.path.join(wt_path, ".agents", "skills", name)
+            target = os.path.join(wt_path, ".agents", "runtime", "skills", name)
             if os.path.isdir(target):
                 shutil.rmtree(target)
             base_len = len(prefix_root + name + "/")
@@ -1056,7 +1056,7 @@ def setup_worktree(project_dir, bug_id, base_branch_arg=None, reuse_target=None)
     # 拷贝 bug 资料
     report_dir = info["report_dir"]
     os.makedirs(report_dir, exist_ok=True)
-    src_dir = os.path.join(os.path.abspath(project_dir), ".agents", "bugfix-work", str(bug_id))
+    src_dir = os.path.join(os.path.abspath(project_dir), ".agents", "out", datetime.date.today().strftime("%Y%m%d"), "zentao-bugfix", "bugfix-work", str(bug_id))
     if os.path.isdir(src_dir):
         for name in os.listdir(src_dir):
             src = os.path.join(src_dir, name)
@@ -1829,11 +1829,11 @@ def main():
     ap = argparse.ArgumentParser(description="zentao-bugfix skill 脚本（禅道 bug 自动修复流程）")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("config-status", help="检查 .agents/zentao-bugfix/routes.json 配置")
+    p = sub.add_parser("config-status", help="检查 .agents/runtime/zentao-bugfix/routes.json 配置")
     p.add_argument("--project", default=".")
     p.set_defaults(func=cmd_config_status)
 
-    p = sub.add_parser("save-config", help="保存配置到 .agents/zentao-bugfix/routes.json")
+    p = sub.add_parser("save-config", help="保存配置到 .agents/runtime/zentao-bugfix/routes.json")
     p.add_argument("pairs", nargs="*", help="KEY=VALUE ...")
     p.add_argument("--project", default=".")
     p.set_defaults(func=cmd_save_config)

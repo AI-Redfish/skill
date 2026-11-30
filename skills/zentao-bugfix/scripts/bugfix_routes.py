@@ -57,7 +57,7 @@ def read(path):
 
 
 def root(project):
-    return Path(project).resolve() / ".agents" / "zentao-bugfix"
+    return Path(project).resolve() / ".agents" / "runtime" / "zentao-bugfix"
 
 
 def record_path(project, bug_id):

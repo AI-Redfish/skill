@@ -52,20 +52,20 @@ export PYTHONUTF8=1
 
 # === 视觉模式（无痕，推荐；日常 Chrome 即可，不碰 CDP）===
 # 首次校准（框选列表布局与按钮模板，换分辨率后需重跑）
-uv run .agents/skills/auto-browser-boss/scripts/boss_apply_visual.py --calibrate
+uv run .agents/runtime/skills/auto-browser-boss/scripts/boss_apply_visual.py --calibrate
 # 只定位不点击验证
-uv run .agents/skills/auto-browser-boss/scripts/boss_apply_visual.py --dry-run --limit 3
+uv run .agents/runtime/skills/auto-browser-boss/scripts/boss_apply_visual.py --dry-run --limit 3
 # 正式投递当前屏可见卡片（额度与接管模式共享，自动接续）
-uv run .agents/skills/auto-browser-boss/scripts/boss_apply_visual.py --label "杭州·实施"
+uv run .agents/runtime/skills/auto-browser-boss/scripts/boss_apply_visual.py --label "杭州·实施"
 
 # === CDP 接管模式（仅风控降级后可用，见风控须知）===
 # 投递（达到当日上限自动停止）
-uv run .agents/skills/auto-browser-boss/scripts/boss_apply.py
-uv run .agents/skills/auto-browser-boss/scripts/boss_apply.py --dry-run --limit 3
+uv run .agents/runtime/skills/auto-browser-boss/scripts/boss_apply.py
+uv run .agents/runtime/skills/auto-browser-boss/scripts/boss_apply.py --dry-run --limit 3
 
 # 回复（先让用户在 Chrome 手动打开聊天页 /web/geek/chat）
-uv run .agents/skills/auto-browser-boss/scripts/boss_reply.py
-uv run .agents/skills/auto-browser-boss/scripts/boss_reply.py --dry-run
+uv run .agents/runtime/skills/auto-browser-boss/scripts/boss_reply.py
+uv run .agents/runtime/skills/auto-browser-boss/scripts/boss_reply.py --dry-run
 ```
 
 ## 视觉模式（无痕，风控期首选）

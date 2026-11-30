@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reserve a PRD review directory in the current Agent workspace.
 
-Default: <workspace>/.agents/prd-review/YYYY-MM-DD/<prd-name>-HH-MM/
+Default: <workspace>/.agents/out/YYYYMMDD/prd-review/<prd-name>-HH-MM/
 HH-MM is the Windows-compatible spelling of HH:MM. Each invocation reserves
 an independent directory; repeated reviews in the same minute get -02, -03...
 Python 3.9+ standard library. Prints JSON; does not read or change PRD sources.
@@ -37,11 +37,11 @@ def reserve(workspace: Path, prd_name: str, mode: str, *, output_root=None, time
     if not workspace.is_dir():
         raise ValueError(f'Agent 工作空间不存在：{workspace}')
     moment = timestamp or datetime.now().astimezone()
-    root = Path(output_root) if output_root is not None else Path('.agents/prd-review')
+    root = Path(output_root) if output_root is not None else Path('.agents/out') / moment.strftime('%Y%m%d') / 'prd-review'
     if not root.is_absolute():
         root = workspace / root
     root = root.resolve()
-    day = root / moment.strftime('%Y-%m-%d')
+    day = root
     day.mkdir(parents=True, exist_ok=True)
     name = safe_name(prd_name)
     base = f'{name}-{moment:%H-%M}'

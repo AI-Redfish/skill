@@ -52,7 +52,7 @@ class TestJsonLoose(unittest.TestCase):
 class TestEnvRoundtrip(unittest.TestCase):
     def test_save_and_load(self):
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / ".agents" / "zentao-bugfix" / "routes.json"
+            p = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "routes.json"
             dl.save_config(p, {"A": "1"})
             dl.save_config(p, {"A": "2", "B": "x=y"})     # 覆盖 + 值含等号
             cfg = dl.load_config(p)
@@ -242,11 +242,11 @@ class TestSyncZentaoConfig(unittest.TestCase):
                 self.assertEqual(cfg["ZENTAO_ACCOUNT"], "a")
                 self.assertEqual(cfg["BUGFIX_BASE_BRANCH"], "release")
                 self.assertEqual(dl._routes.read(dl._routes.config_path(repo))["rules"], rules)
-                self.assertIn(".agents/zentao-bugfix/routes.json", (repo / ".gitignore").read_text(encoding="utf-8"))
+                self.assertIn(".agents/runtime/zentao-bugfix/routes.json", (repo / ".gitignore").read_text(encoding="utf-8"))
                 # 二次同步不重复追加 gitignore
                 dl.sync_zentao_config_to_repo(repo)
                 text = (repo / ".gitignore").read_text(encoding="utf-8")
-                self.assertEqual(text.count(".agents/zentao-bugfix/routes.json"), 1)
+                self.assertEqual(text.count(".agents/runtime/zentao-bugfix/routes.json"), 1)
             finally:
                 dl.CONFIG_FILE = old
 
@@ -272,9 +272,9 @@ class TestConfigLocation(unittest.TestCase):
                 dl2 = importlib.util.module_from_spec(spec2)
                 spec2.loader.exec_module(dl2)
                 base = Path(td).resolve()
-                self.assertEqual(dl2.CONFIG_FILE, base / ".agents" / "zentao-bugfix" / "routes.json")
-                self.assertEqual(dl2.LOG_DIR, base / ".agents" / "logs")
-                # 不落在 skill 目录内（安装到 <工作空间>/.agents/skills/ 时会嵌套 .agents）
+                self.assertEqual(dl2.CONFIG_FILE, base / ".agents" / "runtime" / "zentao-bugfix" / "routes.json")
+                self.assertEqual(dl2.LOG_DIR, base / ".agents" / "runtime" / "logs")
+                # 不落在 skill 目录内（安装到 <工作空间>/.agents/runtime/skills/ 时会嵌套 .agents）
                 self.assertFalse(str(dl2.CONFIG_FILE).startswith(
                     str(dl2.SKILL_DIR / ".agents")))
             finally:
@@ -285,13 +285,13 @@ class TestConfigLocation(unittest.TestCase):
             old = dl.CONFIG_FILE
             try:
                 project = Path(td)
-                (project / ".agents").mkdir()
-                (project / ".agents" / ".env").write_text("OLD=1\n", encoding="utf-8")
+                (project / ".agents" / "runtime").mkdir(parents=True)
+                (project / ".agents" / "runtime" / ".env").write_text("OLD=1\n", encoding="utf-8")
                 dl.CONFIG_FILE = dl._routes.config_path(project)
                 self.assertEqual(dl.load_config(), {})
                 dl.save_config(dl.CONFIG_FILE, {"NEW": "2"})
                 self.assertEqual(dl.load_config(), {"NEW": "2"})
-                self.assertEqual((project / ".agents" / ".env").read_text(), "OLD=1\n")
+                self.assertEqual((project / ".agents" / "runtime" / ".env").read_text(), "OLD=1\n")
             finally:
                 dl.CONFIG_FILE = old
 
@@ -366,7 +366,7 @@ class TestVerifyFix(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             repo = self._mk_repo(td)
             wt = repo.parent / "bugfix_75042_20260920"
-            rd = wt / ".agents" / "zentao-bugfix" / "75042"
+            rd = wt / ".agents" / "out" / "20260920" / "zentao-bugfix" / "75042"
             rd.mkdir(parents=True)
             (rd / "meta.json").write_text("{}", encoding="utf-8")
             v = dl.verify_fix("75042", repo)
@@ -403,7 +403,7 @@ class TestVerifyFix(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             repo = self._mk_repo(td)
             wt = repo.parent / "bugfix_75043_20260920"
-            rd = wt / ".agents" / "zentao-bugfix" / "75043"
+            rd = wt / ".agents" / "out" / "20260920" / "zentao-bugfix" / "75043"
             rd.mkdir(parents=True)
             (rd / "meta.json").write_text("{}", encoding="utf-8")
             v = dl.verify_fix("75043", repo)
@@ -447,8 +447,8 @@ class TestFixPrompt(unittest.TestCase):
         self.assertIn("依据 solution.md", p)
         # 顺序：补全 analysis.md 的步骤先于实施修复的步骤
         self.assertLess(p.index("补全 analysis.md"), p.index("实施修复"))
-        # 分析报告落盘位置指向 worktree 的 .agents/zentao-bugfix
-        self.assertIn(".agents/zentao-bugfix/", p)
+        # 分析报告落盘位置指向 worktree 的日期化 out 目录
+        self.assertIn(".agents/out/<运行日YYYYMMDD>/zentao-bugfix/", p)
 
     def test_uncertain_cause_prompt_precedes_normal_flow(self):
         prepared = {"mode": "inplace", "project": "/repo",
@@ -506,7 +506,7 @@ class TestRoutedRuns(unittest.TestCase):
             self.assertEqual(result["status"], "no_change")
 
     def test_prepared_prompt_does_not_prepare_twice(self):
-        prepared = {"mode": "inplace", "project": "/repo with space", "workspace": "/dev", "report_dir": "/dev/.agents/zentao-bugfix/1"}
+        prepared = {"mode": "inplace", "project": "/repo with space", "workspace": "/dev", "report_dir": "/dev/.agents/runtime/zentao-bugfix/1"}
         p = dl.build_fix_prompt("1", prepared=prepared)
         self.assertIn("禁止再次 prepare", p)
         self.assertIn("ready 1", p)
@@ -550,7 +550,7 @@ class TestRoutedRuns(unittest.TestCase):
             repo.mkdir()
             workspace = Path(td) / "dev"
             workspace.mkdir()
-            rd = workspace / ".agents" / "zentao-bugfix" / "1"
+            rd = workspace / ".agents" / "out" / "20261130" / "zentao-bugfix" / "1"
             rd.mkdir(parents=True)
             rec = {"run_id": "current", "report_dir": str(rd), "workspace": str(workspace), "mode": "worktree"}
             dl._routes.save(dl._routes.record_path(repo, "1"), rec)
@@ -694,7 +694,7 @@ class TestResultNotifications(unittest.TestCase):
             result = {"bug_id": "9", "ok": False, "status": "blocked",
                       "error": "验证失败，分支队列暂停 password=abc123 token=xyz",
                       "worktree": "D:/work/bugfix_9_20240101",
-                      "report_dir": "D:/work/bugfix_9_20240101/.agents/zentao-bugfix/9"}
+                      "report_dir": "D:/work/bugfix_9_20240101/.agents/runtime/zentao-bugfix/9"}
             with patch.object(dl, "run_dws", return_value='{"success":true}') as send:
                 self.assertTrue(notifier.publish(result, "message:fail")['sent'])
                 args = send.call_args.args[0]
@@ -729,7 +729,7 @@ class TestResultNotifications(unittest.TestCase):
                 self.assertTrue(notifier.publish(result2, "message:plain")["sent"])
                 args = send.call_args.args[0]
                 text = args[args.index("--text") + 1]
-            self.assertIn("失败原因：详见启动工作区 .agents/logs/ 下对应 fix 日志", text)
+            self.assertIn("失败原因：详见启动工作区 .agents/runtime/logs/ 下对应 fix 日志", text)
             self.assertIn("修复工作区：D:/work/ws7", text)
 
     def test_current_user_required(self):

@@ -77,7 +77,7 @@ def main() -> int:
     args = parser.parse_args()
 
     env_map = import_agent_env(args.work_dir)
-    env_file = (Path(args.work_dir) if args.work_dir else Path.cwd()) / ".agents" / ".env"
+    env_file = (Path(args.work_dir) if args.work_dir else Path.cwd()) / ".agents" / "runtime" / ".env"
 
     missing = [k for k in REQUIRED_KEYS if not env_map.get(k)]
     if missing:

@@ -15,7 +15,7 @@ ensure_ffmpeg.py ─┐
 
 ## 1. ensure_ffmpeg.py — 依赖自举
 
-探测顺序：系统 PATH → `<home>/.agents/cache/ffmpeg/` → PyPI 镜像下载
+探测顺序：系统 PATH → `<home>/.agents/runtime/cache/ffmpeg/` → PyPI 镜像下载
 imageio-ffmpeg wheel（提取静态二进制，支持 linux/win 双平台，无需 root）。
 镜像依次尝试：清华 → 阿里 → pypi.org。
 **WSL 注意**：必须用 linux 二进制（win exe 在 WSL 直接 exec 报 Invalid argument）。

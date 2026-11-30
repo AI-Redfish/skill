@@ -23,7 +23,7 @@
     → Agent 分析/修复/报告，绑定模式 finish 独立提交
     → 跳过、成功、失败结果写本地日志，并用 dws 单聊通知当前登录用户本人
 
-配置（启动工作区 .agents/zentao-bugfix/routes.json 的 config 对象；所有值为字符串。
+配置（启动工作区 .agents/runtime/zentao-bugfix/routes.json 的 config 对象；所有值为字符串。
 同文件 rules 数组保留 Bug 匹配规则；不读取旧 .env）：
     ZENTAO_BASE_URL / ZENTAO_ACCOUNT / ZENTAO_PASSWORD   禅道（自动修复必需）
     BUGFIX_BASE_BRANCH=dev/v6.0.6.3                     worktree 基准分支（可选）
@@ -41,7 +41,7 @@ Agent/模型选择优先级：命令行参数 > routes.json > 自动探测当前
     fix-from-message <消息文本|-> [--agent T] [--model M]
                                                        提取单条消息意图并修复（JSON 结果；- 从 stdin 读）
     config-status                                     检查配置完整性（JSON，密码脱敏）
-    save-config KEY=VALUE...                          保存/合并写入 .agents/zentao-bugfix/routes.json
+    save-config KEY=VALUE...                          保存/合并写入 .agents/runtime/zentao-bugfix/routes.json
     test-extract <消息文本>                           手动测试意图提取（不修复）
     retry <bugId> [--agent T] [--model M]              恢复失败/路径异常的 Bug
 
@@ -52,7 +52,7 @@ Agent/模型选择优先级：命令行参数 > routes.json > 自动探测当前
 
 退出码：0 成功；1 存在失败 Bug；2 配置/参数错误。
 
-排障日志（均在启动工作空间 .agents/logs/）：fix-<bugId>.log 含修复会话输出末尾
+排障日志（均在启动工作空间 .agents/runtime/logs/）：fix-<bugId>.log 含修复会话输出末尾
 与 [VERIFY] 产物校验结果（含 analysis_complete 分析先行校验；无头会话退出码 0 不代表
 流程完成，以本次 run_id、完整报告、绑定模式的 commit 为准）；result-notifications.json
 为结果通知发件箱；工作区异常 HTML 写启动目录 .agents 下。
@@ -80,11 +80,11 @@ _bug_api_spec = importlib.util.spec_from_file_location("listener_bug_api", SKILL
 _bug_api = importlib.util.module_from_spec(_bug_api_spec)
 _bug_api_spec.loader.exec_module(_bug_api)
 # 运行时基准 = 启动时所在工作空间：配置与日志一律写 <工作空间>/.agents/，
-# 不写 skill 目录（skill 安装在 <工作空间>/.agents/skills/ 下时避免嵌套 .agents）。
+# 不写 skill 目录（skill 安装在 <工作空间>/.agents/runtime/skills/ 下时避免嵌套 .agents）。
 # start/status/stop 需在同一工作空间目录执行（pid/state 锚定启动目录）。
 BASE_DIR = Path.cwd().resolve()
 CONFIG_FILE = _routes.config_path(BASE_DIR)
-LOG_DIR = BASE_DIR / ".agents" / "logs"
+LOG_DIR = BASE_DIR / ".agents" / "runtime" / "logs"
 PROCESSED_MAX = 1000         # 结果通知发件箱已完成历史上限
 EXTRACT_TIMEOUT = 300        # 意图提取超时（秒）
 FIX_TIMEOUT = 7200           # 自动修复会话超时（秒）
@@ -442,14 +442,14 @@ def sync_zentao_config_to_repo(repo):
         save_config(repo_config, updates)
     # 防密钥入库：未忽略则追加 .gitignore
     gi = Path(repo) / ".gitignore"
-    entry = ".agents/zentao-bugfix/routes.json"
+    entry = ".agents/runtime/zentao-bugfix/routes.json"
     need = True
     if gi.is_file():
         need = not any(ln.strip().rstrip("/") in (entry, ".agents") for ln in
                        gi.read_text(encoding="utf-8", errors="replace").splitlines())
     if need:
         with gi.open("a", encoding="utf-8") as f:
-            f.write("\n# zentao-bugfix listener\n.agents/zentao-bugfix/routes.json\n")
+            f.write("\n# zentao-bugfix listener\n.agents/runtime/zentao-bugfix/routes.json\n")
         log("已将 %s 追加到 %s（防止密钥入库）" % (entry, gi))
 
 
@@ -547,6 +547,13 @@ def verify_fix(bug_id, repo):
                     cand = out_root / d / "zentao-bugfix" / str(bug_id)
                     if (cand / "meta.json").is_file():
                         report_dir = cand
+                        break
+            # Read-only compatibility for historical reports; all new writes use dated out/.
+            if report_dir is None:
+                for legacy in (wt / ".agents" / "bugfix" / str(bug_id),
+                               wt / ".agents" / "zentao-bugfix" / str(bug_id)):
+                    if (legacy / "meta.json").is_file():
+                        report_dir = legacy
                         break
             if wt.is_dir() and report_dir is not None:
                 reports = sorted(p.name for p in report_dir.glob("fix-report*.md"))
@@ -725,7 +732,7 @@ _NOTICE_REDACT = re.compile(
 
 
 def _notice_reason(text, limit=300):
-    """通知用的失败原因：折叠空白、凭据打码并截断；完整日志仍在 .agents/logs/。"""
+    """通知用的失败原因：折叠空白、凭据打码并截断；完整日志仍在 .agents/runtime/logs/。"""
     compact = " ".join(str(text or "").split())
     compact = _NOTICE_REDACT.sub(lambda m: m.group(1) + m.group(2) + "***", compact)
     return compact[:limit] + ("…" if len(compact) > limit else "")
@@ -814,7 +821,7 @@ class ResultNotifier:
         elif not result.get("ok"):
             label = "等待原因" if outcome == "waiting" else "失败原因"
             reason = _notice_reason(result.get("error"))
-            lines.append(label + "：" + (reason or "详见启动工作区 .agents/logs/ 下对应 fix 日志"))
+            lines.append(label + "：" + (reason or "详见启动工作区 .agents/runtime/logs/ 下对应 fix 日志"))
         elif result.get("mode") == "worktree":
             lines.append("独立 worktree 已完成报告校验，代码未提交，待 review。")
         for field, title in (("bug_url", "禅道"), ("worktree", "修复工作区"), ("workspace", "修复工作区"),

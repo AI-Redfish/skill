@@ -98,6 +98,6 @@ done
 ## 参考
 
 - dws leaf help：`dws chat +search-msg --help`、`dws chat message list-all --help`。
-- 迁移后的 dws 文档：`~/.agents/skills/dingtalk-chat/references/chat/message-query.md`、
-  `~/.agents/skills/dingtalk-chat/SKILL.md`（跨会话读取推荐入口与完整性要求）。
+- 迁移后的 dws 文档：`~/.agents/runtime/skills/dingtalk-chat/references/chat/message-query.md`、
+  `~/.agents/runtime/skills/dingtalk-chat/SKILL.md`（跨会话读取推荐入口与完整性要求）。
 - 本记录依据 2026-10-14 的实测；调试输出为临时产物，未纳入版本库。

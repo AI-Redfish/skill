@@ -46,7 +46,7 @@ def default_config_path():
     运行时工作空间解析：cwd 含 .agents 时用 cwd；否则沿本脚本向上找含
     .agents 的工作空间；都没有时回退 cwd。可用 --config 覆盖。"""
     def _path(root):
-        return root / ".agents" / ".config" / CONFIG_SUBDIR / CONFIG_NAME
+        return root / ".agents" / "runtime" / ".config" / CONFIG_SUBDIR / CONFIG_NAME
     cwd = Path.cwd()
     if (cwd / ".agents").is_dir():
         return _path(cwd)

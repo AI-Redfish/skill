@@ -41,7 +41,7 @@ def credentials(workdir):
     keys = ("ZENTAO_BASE_URL", "ZENTAO_ACCOUNT", "ZENTAO_PASSWORD")
     values = {}
     try:
-        path = Path(workdir) / ".agents/zentao-bugfix/routes.json"
+        path = Path(workdir) / ".agents/runtime/zentao-bugfix/routes.json"
         if path.is_file():
             document = json.loads(path.read_text(encoding="utf-8-sig"))
             cfg = document.get("config", {})

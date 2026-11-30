@@ -8,7 +8,7 @@
       "expect_trigger": true,
       "expect_mode": "单页模式",
       "must": [
-        "产物落在 .agents/out/product-design/<项目名>/",
+        "产物落在 .agents/out/YYYYMMDD/product-design/<项目名>/",
         "先生成 DESIGN.md 再生成页面",
         "pages/ 下自包含 HTML，无外链资源",
         "check_html.py 退出码 0"

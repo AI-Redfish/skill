@@ -4,7 +4,7 @@
 原理：微信播放视频号视频时会把媒体缓存到本地，4.x 没有公开固定路径。本工具
 对候选根目录做文件系统差分：播放前后「新增或变大且 >=50KB」的文件即缓存候选，
 按目录聚合、按新增字节排序；命中含 finder/video/cache/radium 等关键词的目录时
-自动记录到 .agents/channels_cache_dir.json，供抓取脚本复用。
+自动记录到 .agents/runtime/channels_cache_dir.json，供抓取脚本复用。
 
 子命令:
     watch [--seconds 900] [--interval 5] [--add-root P]...   基线→轮询→报告
@@ -53,7 +53,7 @@ PRUNE_DIRS = {
 }
 GUESS_KEYS = ("finder", "channels", "video", "media", "radium", "xwechat", "download")
 
-AGENT_DIR = Path(__file__).resolve().parent.parent / ".agents"
+AGENT_DIR = Path(__file__).resolve().parent.parent / ".agents" / "runtime"
 BASELINE_FILE = AGENT_DIR / "cache_probe_baseline.json"
 FOUND_FILE = AGENT_DIR / "channels_cache_dir.json"
 

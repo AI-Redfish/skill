@@ -115,7 +115,7 @@
 
 将 `query_command` 示例中的路径替换成实际绝对路径。内置适配器只使用标准库，不依赖 Bugfix 修复脚本，也不会创建 worktree。
 
-- 认证读取优先级：环境变量 → `.agents/zentao-bugfix/routes.json` 的 `config` → `.agents/runtime/.env` 补缺。键名为 `ZENTAO_BASE_URL`、`ZENTAO_ACCOUNT`、`ZENTAO_PASSWORD`。不写回原配置。
+- 认证读取优先级：环境变量 → `.agents/runtime/zentao-bugfix/routes.json` 的 `config` → `.agents/runtime/.env` 补缺。键名为 `ZENTAO_BASE_URL`、`ZENTAO_ACCOUNT`、`ZENTAO_PASSWORD`。不写回原配置。
 - `user_id` 必须等于认证账号。不能用姓名匹配解决人。
 - 查询 GET `/api.php/v1/products?status=all`，然后 GET `/api.php/v1/products/<id>/bugs?status=resolvedbyme&branch=all`。该部署不支持没有产品 ID 的全局 Bug 列表。
 - `status=resolvedbyme` 是“由我解决”浏览筛选，不是 `status=resolved`。仍需本地校验当前 Bug 状态、解决人及解决时间。

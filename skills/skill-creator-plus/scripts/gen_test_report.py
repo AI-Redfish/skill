@@ -201,7 +201,7 @@ def main() -> int:
     md = [f"# 测试报告 — {args.skill_name}", "",
           f"- 生成时间：{time.strftime('%Y-%m-%d %H:%M:%S')}",
           f"- 测试迭代：`{iter_dir.name}`",
-          f"- 依赖：anthropics skill-creator @ `{dep}`", ""]
+          f"- 依赖：AI-Redfish skill-creator @ `{dep}`", ""]
     if gate_state:
         rv, tv = gate_state.get("review", {}), gate_state.get("test", {})
         md += ["## 门禁过程", "",

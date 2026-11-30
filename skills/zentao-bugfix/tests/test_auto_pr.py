@@ -57,7 +57,7 @@ class AutoPrTests(unittest.TestCase):
         r.save(r.config_path(self.project), {"config": config or {}, "rules": rules})
 
     def prepare(self, bug="101", title="ORDER failure", reuse=False, worktree_env=False):
-        cache = self.project / ".agents" / "bugfix-work" / bug
+        cache = self.project / ".agents" / "out" / "20260101" / "zentao-bugfix" / "bugfix-work" / bug
         cache.mkdir(parents=True, exist_ok=True)
         (cache / "bug.md").write_text("# Bug\n- **标题**: " + title, encoding="utf-8")
         args = SimpleNamespace(project=str(self.project), bug_id=bug, base_branch=None,
@@ -246,8 +246,11 @@ class AutoPrTests(unittest.TestCase):
         (wt / "fix.txt").write_text("bugfix\n", encoding="utf-8")
         # 根 AGENTS.md（环境初始化模板）不得进入 PR 提交
         (wt / "AGENTS.md").write_text("template\n", encoding="utf-8")
+        report_dir = Path(rec["report_dir"])
+        (report_dir / "bug.md").write_text(
+            "# Bug\n- **标题**: Unrelated failure", encoding="utf-8")
         for name in ("analysis.md", "solution.md", "fix-report.md"):
-            (Path(rec["report_dir"]) / name).write_text("完整报告", encoding="utf-8")
+            (report_dir / name).write_text("完整报告", encoding="utf-8")
         pr = r.create_pr(self.project, "102")
         self.assertEqual(pr["status"], "created")
         self.assertTrue(pr["head"].startswith("bugfix/102_"))
