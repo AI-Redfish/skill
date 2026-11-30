@@ -88,13 +88,12 @@ class PiResult:
         if self.timed_out:
             details.insert(0, "timed out")
         if self.output_lost:
-            details.append("stdout pipe lost: " + "; ".join(self.read_errors) if self.read_errors else "stdout pipe lost")
-        if self.read_errors and not self.output_lost:
-            details.extend(self.read_errors)
+            details.append("stdout pipe lost")
+        details.extend(self.read_errors)
         if self.stderr.strip():
             details.append(f"stderr: {self.stderr.strip()[-400:]}")
         if len(self.attempts) > 1:
-            details.append(f"retried: {self.attempts}")
+            details.append(f"attempts: {self.attempts}")
         return "; ".join(details) if details else None
 
 

@@ -6,15 +6,22 @@ output. Behaviour is driven by environment variables so tests can exercise the
 success, error, retry, noise, hang and non-zero-exit paths without a model.
 
     STUB_PI_MODE          echo (default) | sequence | error | retry-fail | empty
-                          | noise | hang | exit | toolread
+                          | noise | hang | crash | exit | toolread
+                          Use "|" to chain modes for successive calls ("crash|echo").
     STUB_PI_TEXT          assistant text (echo) or error message (error, retry-fail)
     STUB_PI_SEQUENCE_FILE JSON list of assistant texts; each call consumes the next one
     STUB_PI_COUNTER_FILE  file holding the sequence index (default: <sequence>.counter)
+    STUB_PI_MODE_COUNTER  file holding the mode index for chained modes (default: <argv>.mode)
     STUB_PI_SLEEP         seconds to sleep before answering (hang)
-    STUB_PI_EXIT          exit status (exit)
+    STUB_PI_EXIT          exit status (crash, exit)
     STUB_PI_READ_PATH     value of args.path for the read tool call (toolread)
-    STUB_PI_ARGV_FILE     when set, the received argv is written here as JSON
+    STUB_PI_ARGV_FILE     when set, {argv, cwd, pid} of this call is written here as JSON
     STUB_PI_PID_FILE      when set, this process id is written here
+    STUB_PI_STDIN_FILE    when set, the prompt received on stdin is written here
+
+``crash`` exits with a non-zero status after writing only to stderr (a launcher
+that died before emitting an event); ``exit`` additionally prints a non-JSON
+line to stdout.
 """
 
 import json
@@ -48,21 +55,39 @@ def _assistant(content, stop_reason="stop", error_message=None):
     return message
 
 
+def _next_index(path: Path) -> int:
+    """Return the current counter value and increment it (one call = one tick)."""
+    index = int(path.read_text(encoding="utf-8")) if path.exists() else 0
+    path.write_text(str(index + 1), encoding="utf-8")
+    return index
+
+
 def main() -> int:
-    mode = os.environ.get("STUB_PI_MODE", "echo")
+    argv_file = os.environ.get("STUB_PI_ARGV_FILE")
     if os.environ.get("STUB_PI_PID_FILE"):
         Path(os.environ["STUB_PI_PID_FILE"]).write_text(str(os.getpid()), encoding="utf-8")
-    if os.environ.get("STUB_PI_ARGV_FILE"):
-        Path(os.environ["STUB_PI_ARGV_FILE"]).write_text(
-            json.dumps(sys.argv[1:], ensure_ascii=False), encoding="utf-8"
+    if argv_file:
+        Path(argv_file).write_text(
+            json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid()}, ensure_ascii=False),
+            encoding="utf-8",
         )
 
     prompt = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+    if os.environ.get("STUB_PI_STDIN_FILE"):
+        Path(os.environ["STUB_PI_STDIN_FILE"]).write_text(prompt, encoding="utf-8")
+
+    modes = os.environ.get("STUB_PI_MODE", "echo").split("|")
+    if len(modes) > 1:
+        mode_file = Path(os.environ.get("STUB_PI_MODE_COUNTER", (argv_file or "stub-pi") + ".mode"))
+        mode = modes[min(_next_index(mode_file), len(modes) - 1)]
+    else:
+        mode = modes[0]
 
     if mode == "hang":
         time.sleep(float(os.environ.get("STUB_PI_SLEEP", "30")))
-    if mode == "exit":
-        _emit("this line is not json")
+    if mode in ("crash", "exit"):
+        if mode == "exit":
+            _emit("this line is not json")
         sys.stderr.write(os.environ.get("STUB_PI_TEXT", "stub failure") + "\n")
         return int(os.environ.get("STUB_PI_EXIT", "7"))
 
@@ -93,9 +118,8 @@ def main() -> int:
     elif mode == "sequence":
         seq_file = Path(os.environ["STUB_PI_SEQUENCE_FILE"])
         counter = Path(os.environ.get("STUB_PI_COUNTER_FILE", str(seq_file) + ".counter"))
-        index = int(counter.read_text()) if counter.exists() else 0
-        counter.write_text(str(index + 1))
-        text = json.loads(seq_file.read_text(encoding="utf-8"))[index]
+        texts = json.loads(seq_file.read_text(encoding="utf-8"))
+        text = texts[min(_next_index(counter), len(texts) - 1)]
         stop = "stop"
     else:
         text, stop = os.environ.get("STUB_PI_TEXT", "pong"), "stop"
