@@ -9,7 +9,7 @@
 |---|---|---|---|
 | 脚本单测 | scripts/*.py | `tests/test_*.py`（unittest 即可，纯标准库；`python -m unittest discover -s tests`） | 有脚本就必须有 |
 | 端到端 | 完整 skill 流程 | 模拟用户 prompt 走完整工作流，产物存 `outputs/` | 必须（≥2 例） |
-| 触发测试 | description | 正向应触发 + 负向不应触发用例；有官方 `eval` 能力且环境有 claude CLI 时用 `run_eval.py`，否则人工模拟 | 必须（≥4 例：2 正 2 负） |
+| 触发测试 | description | 正向应触发 + 负向不应触发用例；默认用官方 `run_eval.py`（经 Pi CLI 实测真实读取，Windows 可直接跑）；Pi 不可用时降级人工模拟；不使用 claude CLI | 必须（≥4 例：2 正 2 负） |
 | 基准对比 | 有无 skill 差异 | with_skill vs without_skill 双跑 | 推荐（报告更有说服力） |
 
 用例来源：需求澄清阶段收集的用户说法 + review-guide 的负向/边界清单。
@@ -96,7 +96,22 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
 
 - 生成 ≥8 条 query：一半应触发（覆盖不同说法/口语/未点名场景），一半不应触发
   （**近邻负例**：关键词相近但该 skill 不该接的场景，不要用明显无关的凑数）
-- 有官方 `eval` 能力且有 claude CLI：`cd <dep> && python -m scripts.run_eval --eval-set <json> --skill-path <target>`
+- 默认自动化（能力表有 `eval`，且 `pi auth check --provider <name>` 为 ready）：
+
+```bash
+  cd <dep> && PYTHONUTF8=1 python -m scripts.run_eval --eval-set <json> --skill-path <target> \
+      --model <provider/id> --runs-per-query 3 --num-workers 3 --timeout 300 --verbose
+  ```
+
+  每条查询在隔离临时项目里以 `--approve` 加载被测 skill，只有事件流里出现对其 `SKILL.md` 的
+  真实 `read` 才计为触发。被测 agent 保留常规工具，但 python/git/uv/npx 等被快速失败的替身屏蔽：它照常读写文件，
+  却无法真的起评估/克隆/装包（见 gate-pitfalls §7）。结果看每条的 `triggers/runs/errors`：出现 `Warning: run did not complete`
+  或 `errors>0` 说明有运行未完成（超时/模型错误），先看告警原因（余额 403、限流）再下结论——
+  未完成的运行不计入分母，无已完成运行的查询不会通过
+- 达标线：正向 ≥85% 触发、负向 100% 不触发。边界用例建议 `--runs-per-query 5`：3 次样本下
+  2/3 与 3/3 的差异多为噪声，5 次才看得出趋势
+- Pi 不可用（未安装/403/限流持续）：降级人工模拟——逐条对照 description 的触发语与
+  「不适用场景」推演，并在 grading 的 `note` 与测试报告中标注降级原因
 - 结果并入 workspace；触发率不达标 → 属于评审问题：`test-fail` 退回，
   按 review-guide 清单 A 改 description 后重走评审
 

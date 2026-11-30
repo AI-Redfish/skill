@@ -384,6 +384,39 @@ class TestReviewChecklist(unittest.TestCase):
                 r.stdout[r.stdout.index("{"):])["checks"] if c["status"] == "fail"}
             self.assertIn("body.output_minimalism", ids)
 
+    def test_dangling_reference_warns(self):
+        """正文引用了不存在的文件 → warn（需评审确认）；占位符路径与官方依赖路径不算引用。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            md = GOOD_SKILL_MD.replace(
+                "## 功能说明\n做演示。",
+                "## 功能说明\n做演示。细则见 [评审指南](references/review.md) 与 `references/missing.md`。\n"
+                "模板占位 `references/<topic>.md` 不计。\n"
+                "可参考官方 `agents/grader.md`。\n"
+                "示例脚本见 `scripts/example.py`。")
+            sk = self._make(root, md, 'import json\nprint(json.dumps({}))\n')
+            (sk / "references").mkdir()
+            (sk / "references" / "review.md").write_text("# x\n", encoding="utf-8")
+            out = root / "cl.json"
+            r = run_script("review_checklist.py", "--skill", str(sk), "--workdir", td, "--json", str(out))
+            self.assertEqual(r.returncode, 0, "warn 级不阻断")
+            data = json.loads(out.read_text(encoding="utf-8"))
+            check = next(c for c in data["checks"] if c["id"] == "body.references_exist")
+            self.assertEqual(check["status"], "warn")
+            listed = check["message"].split("：", 1)[1]
+            self.assertIn("references/missing.md", listed)
+            self.assertIn("scripts/example.py", listed)
+            self.assertNotIn("review.md", listed.replace("missing.md", ""), "existing file is not listed")
+            self.assertNotIn("<topic>", listed, "placeholder paths are not references")
+            self.assertNotIn("agents/grader.md", listed, "paths flagged as 官方 belong to the dependency")
+            # 补齐文件后同一 skill 通过该检查
+            (sk / "references" / "missing.md").write_text("# x\n", encoding="utf-8")
+            (sk / "scripts" / "example.py").write_text("# x\n", encoding="utf-8")
+            r = run_script("review_checklist.py", "--skill", str(sk), "--workdir", td, "--json", str(out))
+            self.assertEqual(r.returncode, 0, r.stdout)
+            data = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(next(c for c in data["checks"] if c["id"] == "body.references_exist")["status"], "pass")
+
     def test_env_inside_skill_rejected(self):
         with tempfile.TemporaryDirectory() as td:
             sk = self._make(Path(td), GOOD_SKILL_MD)

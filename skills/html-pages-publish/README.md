@@ -54,3 +54,15 @@ python scripts/publish.py --page my-page --src workspace/my-page --update-index
 python tests/mock_agentr.py 18319 D:/tmp/pages-store &
 python scripts/publish.py --init --provider agentr-pages --gateway-base http://127.0.0.1:18319
 ```
+
+## 回归测试
+
+`tests/test_publish.py` 是可离线运行的测试套件（纯标准库 unittest，进程内启动 mock 网关，
+用本地裸 git 仓库充当远端，不依赖用户的全局 git 配置）：
+
+```bash
+python -m unittest discover -s tests -v      # cwd = 本目录；Windows 下加 PYTHONUTF8=1
+```
+
+覆盖：agentr-pages 流程（init → 发布 → 导航 → 列表 → 删除）、git 流程（空仓库克隆 → 发布 → 推送 → 远端内容）、
+参数校验与 `public_url()` 推导。

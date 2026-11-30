@@ -68,9 +68,10 @@ def main() -> int:
     argv_file = os.environ.get("STUB_PI_ARGV_FILE")
     if os.environ.get("STUB_PI_PID_FILE"):
         Path(os.environ["STUB_PI_PID_FILE"]).write_text(str(os.getpid()), encoding="utf-8")
-    if argv_file:
-        Path(argv_file).write_text(
-            json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid()}, ensure_ascii=False),
+    if os.environ.get("STUB_PI_ARGV_FILE"):
+        Path(os.environ["STUB_PI_ARGV_FILE"]).write_text(
+            json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid(),
+                        "path_head": os.environ.get("PATH", "")[:600]}, ensure_ascii=False),
             encoding="utf-8",
         )
 

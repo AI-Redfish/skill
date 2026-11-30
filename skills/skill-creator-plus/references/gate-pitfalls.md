@@ -1,7 +1,7 @@
 # 门禁与评估实操坑位（gate & eval pitfalls）
 
-> 内容：走 skill-creator-plus 门禁流程与触发评估时的 6 个实测坑位（参数必填、
-> 依赖路径、eval-set 格式差异、触发评估全 0、候选描述不生效、子进程 stdout 为 None）及降级处理路径。
+> 内容：走 skill-creator-plus 门禁流程与触发评估时的 7 个实测坑位（参数必填、
+> 依赖路径、eval-set 格式差异、触发评估全 0、候选描述不生效、子进程 stdout 为 None、元技能评估的自我复制）及降级处理路径。
 > 何时读：运行 gate.py / gen_test_report.py / run_eval.py 遇参数报错、
 > 「未找到 skill-creator 依赖」、`TypeError: string indices`、触发率全 0、
 > `'NoneType' object has no attribute …` 时；或每次准备触发评估前。
@@ -56,3 +56,20 @@
   读线程抛 `UnicodeDecodeError`，`communicate()` 返回 `None`，业务报错点却在后续 `.decode`/`json.loads`。
 - 自写脚本一律 `encoding="utf-8", errors="replace"` + 子进程环境注入 `PYTHONUTF8=1`（两端对齐）；
   只读字节再自行解码更稳。细节见 [windows-encoding.md](windows-encoding.md)。
+
+## 7. 评估「元技能」时沙箱里的 agent 自己跑起了评估
+
+- 现象（2026-11-30 实测）：用 `run_eval.py` 评估 skill-creator-plus 时，查询里有「改完验证一下触发率」
+  「出一份测试报告」这类话；被测 agent 加载 SKILL.md 后**照着流程真的执行**——在临时项目里再起
+  `run_eval`/进程池、建 workspace、克隆依赖。后果：共享配额被吃光（429 风暴）、评估 worker 被连累
+  （`BrokenProcessPool`）、父进程结束后留下孤儿进程继续新建沙箱。
+- 原因：触发评估只需要 agent 能打开 SKILL.md，却给了它完整的 bash/write。
+- 现状：`run_eval.py` 保留常规工具，但在沙箱 PATH 最前面放一排**快速失败的替身**
+  （python / python3 / py / pip / uv / git / npx / npm，Windows 下同时提供 `.cmd` 与无扩展名 sh 两种形式）。
+  agent 照常读写文件，一旦想跑评估/克隆/装包就得到明确拒绝，只能在文本里回答。
+- 为什么不用只读工具集（`--tools read,grep,find,ls`）：实测它**不是行为中性的**——不能动手的 agent
+  遇到「帮我写个脚本」会去翻 skill（负向误触发 0/5 → 1/3），遇到 skill 相关任务更愿意读 skill
+  （边界正向 2/5 → 3/3），系统性抬高触发率、移动工作点。
+- 仍需注意：替身只拦按名字解析的命令（写绝对路径仍可绕过）。端到端测试（要让 skill 真正执行脚本）
+  必须给完整工具——一次只跑一个用例并盯住；跑完后清理命令行含 `skill-creator-eval-` / 沙箱目录的
+  残留进程。为元技能设计触发评估查询时，宁可写「请说明你会怎么做」而不是「请执行」。

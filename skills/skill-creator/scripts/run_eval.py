@@ -25,14 +25,24 @@ import shutil
 import sys
 import tempfile
 from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from pathlib import Path
 
 from scripts import pi_cli
 from scripts.utils import configure_stdio, parse_frontmatter, parse_skill_md, replace_frontmatter_description
 
-#: Pi only loads project-local skills for a project it trusts.
+#: Pi only loads project-local skills for a project it trusts (``--approve``).
 EVAL_FLAGS = ("--approve",)
+
+#: Commands the agent under test must not run. It keeps the normal tool set, but
+#: a meta-skill (skill-creator, skill-creator-plus) that is asked to "verify the
+#: trigger rate" or "produce a test report" follows its own instructions and
+#: launches real evaluations, clones and installs inside the throwaway project:
+#: nested process pools, network traffic, stray processes that outlive the run
+#: and eat the shared model quota. Stand-ins that fail fast are put first on PATH.
+SANDBOX_BLOCKED_COMMANDS = ("python", "python3", "py", "pip", "pip3", "uv", "git", "npx", "npm")
+SANDBOX_NOTICE = "[trigger-evaluation sandbox] '{name}' is not available in this throwaway project; answer in text instead."
 
 
 def find_project_root() -> Path:
@@ -114,6 +124,26 @@ def stage_skill(skill_dir: Path, skill_name: str, description: str, skill_source
         skill_file.write_bytes(replace_frontmatter_description(raw.decode("utf-8-sig"), description).encode("utf-8"))
 
 
+def stage_sandbox_bin(directory: Path) -> Path:
+    """Create fail-fast stand-ins for :data:`SANDBOX_BLOCKED_COMMANDS` and return the directory.
+
+    Windows gets both a ``.cmd`` (cmd.exe / PowerShell) and an extensionless sh
+    script (Git Bash, which does not resolve ``foo`` to ``foo.cmd``).
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in SANDBOX_BLOCKED_COMMANDS:
+        notice = SANDBOX_NOTICE.format(name=name)
+        if os.name == "nt":
+            (directory / f"{name}.cmd").write_bytes(
+                ("@echo off\r\necho " + notice + " 1>&2\r\nexit /b 1\r\n").encode("utf-8")
+            )
+        script = directory / name
+        script.write_text(f"#!/bin/sh\necho \"{notice}\" >&2\nexit 1\n", encoding="utf-8")
+        if os.name != "nt":
+            script.chmod(0o755)
+    return directory
+
+
 def run_single_query(
     query: str,
     skill_name: str,
@@ -125,16 +155,20 @@ def run_single_query(
 ) -> QueryOutcome:
     """Run a query against the staged skill in a disposable project and detect a real skill read."""
     workdir = Path(tempfile.mkdtemp(prefix="skill-creator-eval-"))
+    sandbox_bin = workdir.parent / (workdir.name + ".bin")
     try:
         skill_dir = workdir / ".agents" / "skills" / skill_name
         stage_skill(skill_dir, skill_name, skill_description, skill_source)
-        result = pi_cli.run_pi(prompt=query, cwd=workdir, model=model, flags=EVAL_FLAGS, timeout=timeout)
+        stage_sandbox_bin(sandbox_bin)
+        result = pi_cli.run_pi(prompt=query, cwd=workdir, model=model, flags=EVAL_FLAGS, timeout=timeout,
+                               path_prefix=sandbox_bin)
         triggered = skill_read_detected(result.events, skill_dir / "SKILL.md", workdir)
         return QueryOutcome(triggered=triggered, error=_run_error(result, triggered), elapsed=result.elapsed)
     except Exception as exc:  # noqa: BLE001 - a failed run must still become a data point
         return QueryOutcome(triggered=False, error=f"{type(exc).__name__}: {exc}")
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+        shutil.rmtree(sandbox_bin, ignore_errors=True)
 
 
 def _run_error(result: pi_cli.PiResult, triggered: bool) -> str | None:
@@ -150,6 +184,12 @@ def _run_error(result: pi_cli.PiResult, triggered: bool) -> str | None:
     if details and not triggered:
         return "; ".join(details)
     return None
+
+
+#: A worker process can be killed by something outside our control (another
+#: session cleaning up processes, an OS hiccup). Unfinished runs are then
+#: resubmitted on a fresh pool this many times before they count as incomplete.
+POOL_RESTART_ATTEMPTS = 3
 
 
 def run_eval(
@@ -168,31 +208,51 @@ def run_eval(
     """Run the full eval set and return results.
 
     ``worker`` replaces :func:`run_single_query` (tests inject a fake); it then
-    runs on threads because it does not need to be picklable.
+    runs on threads because it does not need to be picklable. If a process pool
+    breaks (a worker died abruptly), the runs that did not finish are
+    resubmitted on a fresh pool up to :data:`POOL_RESTART_ATTEMPTS` times.
     """
     outcomes: dict[str, list[QueryOutcome]] = {item["query"]: [] for item in eval_set}
     call = worker or run_single_query
-    executor: Executor = (
-        ProcessPoolExecutor(max_workers=max(1, num_workers)) if worker is None
-        else ThreadPoolExecutor(max_workers=max(1, num_workers))
-    )
-    with executor as pool:
-        future_to_query = {}
-        for item in eval_set:
-            for _ in range(runs_per_query):
+    remaining = [item["query"] for item in eval_set for _ in range(runs_per_query)]
+
+    for attempt in range(1, POOL_RESTART_ATTEMPTS + 1):
+        if not remaining:
+            break
+        interrupted: list[str] = []
+        executor: Executor = (
+            ProcessPoolExecutor(max_workers=max(1, num_workers)) if worker is None
+            else ThreadPoolExecutor(max_workers=max(1, num_workers))
+        )
+        with executor as pool:
+            future_to_query = {}
+            for query in remaining:
                 future = pool.submit(
-                    call, item["query"], skill_name, description, timeout, str(project_root), model, skill_source,
+                    call, query, skill_name, description, timeout, str(project_root), model, skill_source,
                 )
-                future_to_query[future] = item["query"]
-        for future in as_completed(future_to_query):
-            query = future_to_query[future]
-            try:
-                outcome = future.result()
-            except Exception as exc:  # noqa: BLE001 - keep the other runs
-                outcome = QueryOutcome(triggered=False, error=f"worker crashed: {type(exc).__name__}: {exc}")
-            if outcome.error and not outcome.triggered:
-                print(f"Warning: run did not complete for {query[:60]!r}: {outcome.error}", file=sys.stderr)
-            outcomes[query].append(outcome)
+                future_to_query[future] = query
+            for future in as_completed(future_to_query):
+                query = future_to_query[future]
+                try:
+                    outcome = future.result()
+                except BrokenProcessPool:
+                    interrupted.append(query)
+                    continue
+                except Exception as exc:  # noqa: BLE001 - keep the other runs
+                    outcome = QueryOutcome(triggered=False, error=f"worker crashed: {type(exc).__name__}: {exc}")
+                if outcome.error and not outcome.triggered:
+                    print(f"Warning: run did not complete for {query[:60]!r}: {outcome.error}", file=sys.stderr)
+                outcomes[query].append(outcome)
+        if interrupted:
+            print(
+                f"Warning: a worker process died abruptly ({len(interrupted)} run(s) unfinished); "
+                f"resubmitting on a fresh pool (attempt {attempt}/{POOL_RESTART_ATTEMPTS})",
+                file=sys.stderr,
+            )
+        remaining = interrupted
+
+    for query in remaining:  # gave up after the last attempt
+        outcomes[query].append(QueryOutcome(triggered=False, error="worker process died repeatedly (BrokenProcessPool)"))
 
     results = []
     for item in eval_set:
@@ -204,6 +264,10 @@ def run_eval(
         did_pass = bool(counted) and (
             trigger_rate >= trigger_threshold if should_trigger else trigger_rate < trigger_threshold
         )
+        reasons: list[str] = []
+        for run in runs:
+            if run.error and run.error not in reasons:
+                reasons.append(run.error)
         results.append({
             "query": item["query"],
             "should_trigger": should_trigger,
@@ -211,6 +275,7 @@ def run_eval(
             "triggers": triggers,
             "runs": len(counted),
             "errors": len(runs) - len(counted),
+            "error_details": reasons[:3],
             "pass": did_pass,
             "elapsed_seconds": round(sum(run.elapsed for run in runs), 1),
         })
@@ -257,6 +322,7 @@ def main():
 
     if args.verbose:
         print(f"Evaluating: {description}", file=sys.stderr)
+        print(f"Blocked in the sandbox (fail-fast stand-ins first on PATH): {', '.join(SANDBOX_BLOCKED_COMMANDS)}", file=sys.stderr)
 
     output = run_eval(
         eval_set=eval_set,

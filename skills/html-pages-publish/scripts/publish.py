@@ -387,6 +387,12 @@ def lan_ip_hint():
         return None
 
 
+def listed_pages(cfg):
+    """AgentR 上已发布的页面，不含导航页自身（它也是一个 slug，但不是用户页面）。"""
+    pages = agentr_request(cfg, "GET", "/api/node/pages").get("pages", [])
+    return [p for p in pages if p.get("slug") != AGENTR_NAV_SLUG]
+
+
 def agentr_flow(args, cfg):
     """provider=agentr-pages 的主流程：全部通过 AgentR HTTP 接口完成。"""
     gateway = (cfg.get("gateway_base") or "http://127.0.0.1:8319").rstrip("/")
@@ -414,7 +420,7 @@ def agentr_flow(args, cfg):
         dirty = True
 
     if args.update_index or args.page or args.remove:
-        pages = agentr_request(cfg, "GET", "/api/node/pages").get("pages", [])
+        pages = listed_pages(cfg)
         nav = build_nav_page_html(pages, cfg.get("site_name") or "Pages 导航")
         payload = {"slug": AGENTR_NAV_SLUG, "files": [
             {"path": "index.html",
@@ -424,7 +430,7 @@ def agentr_flow(args, cfg):
         dirty = True
 
     if args.list:
-        pages = agentr_request(cfg, "GET", "/api/node/pages").get("pages", [])
+        pages = listed_pages(cfg)
         print("站点入口: {}".format(public_url(cfg, AGENTR_NAV_SLUG)))
         for item in pages:
             print("  - {0}  {1}  ->  {2}".format(

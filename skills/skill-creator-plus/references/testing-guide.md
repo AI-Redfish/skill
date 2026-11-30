@@ -104,7 +104,8 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
   ```
 
   每条查询在隔离临时项目里以 `--approve` 加载被测 skill，只有事件流里出现对其 `SKILL.md` 的
-  真实 `read` 才计为触发。结果看每条的 `triggers/runs/errors`：出现 `Warning: run did not complete`
+  真实 `read` 才计为触发。被测 agent 保留常规工具，但 python/git/uv/npx 等被快速失败的替身屏蔽：它照常读写文件，
+  却无法真的起评估/克隆/装包（见 gate-pitfalls §7）。结果看每条的 `triggers/runs/errors`：出现 `Warning: run did not complete`
   或 `errors>0` 说明有运行未完成（超时/模型错误），先看告警原因（余额 403、限流）再下结论——
   未完成的运行不计入分母，无已完成运行的查询不会通过
 - 达标线：正向 ≥85% 触发、负向 100% 不触发。边界用例建议 `--runs-per-query 5`：3 次样本下

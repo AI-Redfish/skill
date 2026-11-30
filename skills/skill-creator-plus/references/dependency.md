@@ -77,7 +77,8 @@ python <dep>/eval-viewer/generate_review.py <workspace> --static out.html      #
 - `run_eval.py` / `improve_description.py` / `run_loop.py` 均经 **Pi CLI**（`pi -p`）运行，不再依赖
   claude CLI（本环境约束：不使用 claude CLI）。机制：每条查询在隔离临时项目的
   `.agents/skills/<name>` 放置被测 skill 副本，以 `--approve` 取得项目信任，只有事件流里出现对
-  该 `SKILL.md` 的真实 `read` 才计为触发；候选描述（`--description` / loop 每轮提案）会写进副本的
+  该 `SKILL.md` 的真实 `read` 才计为触发；沙箱以快速失败的替身屏蔽 python/git/uv/npx 等命令，元技能无法在沙箱里
+  自我复制评估；候选描述（`--description` / loop 每轮提案）会写进副本的
   frontmatter。未完成的运行（超时/模型错误/管道丢失）在 stderr 以 `Warning: run did not complete`
   告警并计入 `errors`，**不计入触发率分母**；全部 0 触发时先看这些告警（403 余额不足、限流）
 - 触发评估前确认 `pi auth check --provider <name>` 为 ready；Windows 下设 `PYTHONUTF8=1`

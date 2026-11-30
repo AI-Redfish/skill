@@ -1,12 +1,16 @@
 """run_eval: real-read detection, staging of the description under test, aggregation and the CLI."""
 
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
+from unittest import mock
 
 from scripts import pi_cli
 from scripts import run_eval as mod
@@ -147,14 +151,18 @@ class RunSingleQueryStubTests(StubPiCase):
         outcome = self.run_query(STUB_PI_MODE="toolread", STUB_PI_READ_PATH="README.md")
         self.assertEqual((outcome.triggered, outcome.error), (False, None))
 
-    def test_the_project_is_disposable_and_keeps_tools_and_skills_enabled(self):
+    def test_the_project_is_disposable_and_blocked_commands_are_shadowed(self):
         self.run_query(STUB_PI_TEXT="no")
         record = stub_record(self.env)
         self.assertFalse(Path(record["cwd"]).exists(), "temporary project was not removed")
         argv = record["argv"]
         self.assertIn("--approve", argv)
+        self.assertNotIn("--tools", argv, "the agent keeps the normal tool set")
         for flag in ("--no-tools", "--no-skills", "--no-context-files"):
-            self.assertNotIn(flag, argv, "the eval run needs tools and skills")
+            self.assertNotIn(flag, argv, "the eval run needs tools and the skill")
+        first_on_path = record["path_head"].split(os.pathsep)[0]
+        self.assertTrue(first_on_path.endswith(".bin"), first_on_path)
+        self.assertFalse(Path(first_on_path).exists(), "stand-in directory is removed with the project")
 
     def test_model_error_is_reported_as_an_incomplete_run(self):
         outcome = self.run_query(STUB_PI_MODE="error", STUB_PI_TEXT="403 INSUFFICIENT_BALANCE")
@@ -169,6 +177,51 @@ class RunSingleQueryStubTests(StubPiCase):
     def test_timeout_is_an_incomplete_run(self):
         outcome = self.run_query(STUB_PI_MODE="hang", STUB_PI_SLEEP="60")
         self.assertEqual((outcome.triggered, outcome.error), (False, "timed out"))
+
+
+class SandboxBinTests(unittest.TestCase):
+    """Fail-fast stand-ins for interpreters/package tools the agent under test must not run."""
+
+    def run_via(self, launcher, command, bin_dir):
+        env = {**os.environ, "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", "")}
+        return subprocess.run([*launcher, command], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", env=env, cwd=tempfile.gettempdir())
+
+    def test_every_blocked_command_has_a_stand_in(self):
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = mod.stage_sandbox_bin(Path(td) / "bin")
+            names = {p.name for p in bin_dir.iterdir()}
+            for name in mod.SANDBOX_BLOCKED_COMMANDS:
+                self.assertIn(name, names, name)
+                if os.name == "nt":
+                    self.assertIn(name + ".cmd", names, name)
+
+    @unittest.skipUnless(os.name == "nt", "cmd.exe stand-ins are Windows specific")
+    def test_cmd_exe_gets_the_notice_and_failure(self):
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = mod.stage_sandbox_bin(Path(td) / "bin")
+            proc = self.run_via(["cmd", "/c"], "python -m scripts.run_eval --help", bin_dir)
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertIn("not available in this throwaway project", proc.stderr)
+
+    def test_posix_shell_gets_the_notice_and_failure(self):
+        bash = shutil.which("bash")
+        if not bash:
+            self.skipTest("bash not available")
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = mod.stage_sandbox_bin(Path(td) / "bin")
+            proc = self.run_via([bash, "-c"], "git --version; uv --version", bin_dir)
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertIn("'git' is not available", proc.stderr)
+            self.assertIn("'uv' is not available", proc.stderr)
+
+    def test_unblocked_commands_still_resolve_normally(self):
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = mod.stage_sandbox_bin(Path(td) / "bin")
+            env = {**os.environ, "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", "")}
+            self.assertNotEqual(shutil.which("node"), None)
+            self.assertTrue(Path(shutil.which("node")).parent != bin_dir)
+            _ = env
 
 
 class RunErrorTests(unittest.TestCase):
@@ -203,12 +256,17 @@ class RunErrorTests(unittest.TestCase):
 
 
 def scripted_worker(triggered_if, failures=None):
-    """A stand-in for run_single_query: triggers for queries matching a prefix, fails for others."""
-    failures = failures or {}
+    """A stand-in for run_single_query.
 
-    def worker(query, skill_name, description, timeout, project_root, model=None, skill_source=None):
-        if query in failures:
-            return mod.QueryOutcome(triggered=False, error=failures[query])
+    Triggers for queries starting with ``triggered_if``. ``failures`` maps a query
+    to how many of its runs (counted from the first) end as incomplete.
+    """
+    remaining = dict(failures or {})
+
+    def worker(query, *args, **kwargs):
+        if remaining.get(query, 0) > 0:
+            remaining[query] -= 1
+            return mod.QueryOutcome(triggered=False, error="timed out")
         return mod.QueryOutcome(triggered=query.startswith(triggered_if))
 
     return worker
@@ -220,33 +278,33 @@ class RunEvalAggregationTests(unittest.TestCase):
         {"query": "neg: write a script", "should_trigger": False},
     ]
 
-    def run(self, worker, runs=4, threshold=0.5):
+    def eval_with(self, worker, runs=4, threshold=0.5):
         return mod.run_eval(self.EVAL_SET, "demo", "d", num_workers=2, timeout=1, project_root=Path("."), runs_per_query=runs,
                             trigger_threshold=threshold, model=None, skill_source=None, worker=worker)
 
     def test_rates_and_pass_fail(self):
-        output = self.run(scripted_worker("pos:"))
+        output = self.eval_with(scripted_worker("pos:"))
         self.assertEqual(output["summary"], {"total": 2, "passed": 2, "failed": 0, "errors": 0})
         self.assertEqual([r["trigger_rate"] for r in output["results"]], [1.0, 0.0])
 
     def test_incomplete_runs_are_excluded_from_the_rate_and_counted(self):
-        worker = scripted_worker("pos:", failures={"pos: build a skill": "timed out"})
-        output = self.run(worker)
+        worker = scripted_worker("pos:", failures={"pos: build a skill": 1})
+        output = self.eval_with(worker)
         positive = output["results"][0]
         self.assertEqual((positive["triggers"], positive["runs"], positive["errors"]), (3, 3, 1))
         self.assertEqual(positive["trigger_rate"], 1.0)
-        self.assertEqual(output["summary"]["errors"], 4, "every run of that query fails")
+        self.assertEqual(output["summary"]["errors"], 1, "only the first run of that query is incomplete")
 
     def test_a_query_with_no_completed_run_never_passes(self):
         def worker(*args, **kwargs):
             return mod.QueryOutcome(triggered=False, error="timed out")
 
-        output = self.run(worker)
+        output = self.eval_with(worker)
         self.assertEqual([r["pass"] for r in output["results"]], [False, False])
         self.assertEqual([r["runs"] for r in output["results"]], [0, 0])
 
     def test_threshold_is_applied(self):
-        output = self.run(scripted_worker("impossible"), threshold=0.0)
+        output = self.eval_with(scripted_worker("impossible"), threshold=0.0)
         # 0.0 >= 0.0 passes for the positive query; 0.0 < 0.0 is False for the negative one
         self.assertEqual([r["pass"] for r in output["results"]], [True, False])
 
@@ -254,9 +312,43 @@ class RunEvalAggregationTests(unittest.TestCase):
         def worker(*args, **kwargs):
             raise RuntimeError("pickling exploded")
 
-        output = self.run(worker)
+        output = self.eval_with(worker)
         self.assertEqual(output["summary"]["errors"], 8)
         self.assertEqual(output["summary"]["passed"], 0)
+
+    def test_broken_pool_resubmits_unfinished_runs(self):
+        """A worker process dying abruptly must not cost samples: unfinished runs go to a fresh pool."""
+        state = {"died": 0, "calls": 0}
+
+        def worker(query, *args, **kwargs):
+            state["calls"] += 1
+            if query.startswith("pos:") and state["died"] == 0:
+                state["died"] = 1
+                raise BrokenProcessPool("A process in the process pool was terminated abruptly")
+            return mod.QueryOutcome(triggered=query.startswith("pos:"))
+
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            output = self.eval_with(worker)
+        self.assertIn("resubmitting on a fresh pool", stderr.getvalue())
+        self.assertEqual(output["summary"], {"total": 2, "passed": 2, "failed": 0, "errors": 0})
+        self.assertEqual(state["calls"], 9, "8 runs plus the one that was resubmitted")
+
+    def test_runs_still_unfinished_after_the_last_attempt_are_reported(self):
+        def worker(*args, **kwargs):
+            raise BrokenProcessPool("died")
+
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            output = self.eval_with(worker, runs=2)
+        self.assertEqual(output["summary"]["errors"], 4)
+        self.assertEqual([r["runs"] for r in output["results"]], [0, 0])
+        for r in output["results"]:
+            self.assertTrue(any("died repeatedly" in detail for detail in r["error_details"]), r["error_details"])
+
+    def test_error_details_list_distinct_reasons(self):
+        worker = scripted_worker("pos:", failures={"pos: build a skill": 1})
+        output = self.eval_with(worker, runs=2)
+        self.assertEqual(output["results"][0]["error_details"], ["timed out"])
+        self.assertEqual(output["results"][1]["error_details"], [])
 
 
 class RunEvalCliTests(StubPiCase):

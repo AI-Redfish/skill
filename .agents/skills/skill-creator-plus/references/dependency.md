@@ -9,7 +9,7 @@
 
 1. 环境变量 `SKILL_CREATOR_PLUS_DEP_PATH`（离线/自备副本）
 2. `<workdir>/.agents/skills/skill-creator`（本 skill 的安装点）
-3. `~/.agents/skills/skill-creator`、`~/.agents/skills/skill-creator`（用户级兼容位置）
+3. `~/.agents/skills/skill-creator`（用户级兼容位置）
 
 有效性判定：目录含 `SKILL.md` 且 frontmatter `name: skill-creator`。
 
@@ -55,8 +55,8 @@ installed_at`）。`ensure_dependency.py` 据此决定是否更新：
 | init | — | scripts/init_skill.py | 骨架生成 | 按 authoring-standards.md 模板手工创建 |
 | package | scripts/package_skill.py | 同名 | 打包 zip | `python -m zipfile -c` 手工打包（排除 evals/、__pycache__） |
 | check_artifacts | — | scripts/check_artifacts.py | 产物校验 | 检查 zip <500KB、无超大文件 |
-| eval | scripts/run_eval.py | — | 触发率评估 | 人工模拟正负向用例触发判断 |
-| improve | scripts/improve_description.py | — | 描述优化 | 人工按 review-guide 触发词清单改写 |
+| eval | scripts/run_eval.py | — | 触发率评估（Pi CLI 实测真实读取） | Pi 不可用时人工模拟正负向用例触发判断 |
+| improve | scripts/improve_description.py | — | 描述优化（Pi CLI 单次文本补全） | Pi 不可用时人工按 review-guide 触发词清单改写 |
 | loop | scripts/run_loop.py | — | eval+improve 循环 | 跳过（可选步骤） |
 | loop_report | scripts/generate_report.py | — | loop 结果转 HTML | 跳过 |
 | benchmark | scripts/aggregate_benchmark.py | — | 汇总 grading.json | gen_test_report 标注降级 |
@@ -70,12 +70,21 @@ installed_at`）。`ensure_dependency.py` 据此决定是否更新：
 
 ```bash
 cd <dep> && python -m scripts.aggregate_benchmark <dir> --skill-name <name>
-cd <dep> && python -m scripts.run_eval --eval-set <json> --skill-path <path>   # 需 claude CLI
+cd <dep> && python -m scripts.run_eval --eval-set <json> --skill-path <path> --model <provider/id> --runs-per-query 3 --verbose   # 触发率（Pi CLI）
 python <dep>/eval-viewer/generate_review.py <workspace> --static out.html      # 独立入口，任意 cwd
 ```
 
-- `run_eval.py` / `improve_description.py` / `run_loop.py` 依赖 `claude -p`（Claude Code CLI
-  登录态），无 CLI 环境直接走降级，不要反复重试
+- `run_eval.py` / `improve_description.py` / `run_loop.py` 均经 **Pi CLI**（`pi -p`）运行，不再依赖
+  claude CLI（本环境约束：不使用 claude CLI）。机制：每条查询在隔离临时项目的
+  `.agents/skills/<name>` 放置被测 skill 副本，以 `--approve` 取得项目信任，只有事件流里出现对
+  该 `SKILL.md` 的真实 `read` 才计为触发；沙箱以快速失败的替身屏蔽 python/git/uv/npx 等命令，元技能无法在沙箱里
+  自我复制评估；候选描述（`--description` / loop 每轮提案）会写进副本的
+  frontmatter。未完成的运行（超时/模型错误/管道丢失）在 stderr 以 `Warning: run did not complete`
+  告警并计入 `errors`，**不计入触发率分母**；全部 0 触发时先看这些告警（403 余额不足、限流）
+- 触发评估前确认 `pi auth check --provider <name>` 为 ready；Windows 下设 `PYTHONUTF8=1`
+- 被测 skill 路径用稳定快照（如 `git stash`/提交后的目录），评估进行中修改它会让各次运行测到不同内容
+- **受管理副本的自动更新**：带 `.scp-install.json` 且龄期 ≥14 天的副本会在下次触发时被静默
+  整目录替换为远端版本——本地改动应提交并推送到远端，或用 `--no-auto-update`
 - `quick_validate.py` 依赖 PyYAML：无该包时用 `uv run --with pyyaml python -m scripts.quick_validate ...`
 - `generate_review.py` 交互模式会起本地服务并开浏览器；Agent 环境一律加 `--static`
 

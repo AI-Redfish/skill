@@ -141,6 +141,32 @@ def iter_text_files(root: Path):
             yield p
 
 
+#: 正文中形如 ``references/x.md`` / ``scripts/x.py`` 的相对路径（Markdown 链接或反引号内）
+REF_PATH = re.compile(r"(?<![\w/.-])((?:[\w-]+/)+[\w.-]+\.(?:md|py|json|sh|txt|html|yaml|yml|toml))(?![\w-])")
+PLACEHOLDER_MARKERS = ("<", ">", "{", "*", "xxx", "YYY", "<name>")
+#: 同一行出现这些词时，行内路径属于外部（官方依赖 / 测试工作区布局），不作为本 skill 的引用
+EXTERNAL_CONTEXT = ("官方", "依赖", "workspace", "工作区", "布局")
+
+
+def dangling_references(body: str, skill: Path) -> list[str]:
+    """返回正文中引用、但在 skill 目录里不存在的文件路径（去重，保持出现顺序）。
+
+    只看带扩展名、无占位符标记的相对路径。同一行里提到「官方」「依赖」或
+    「workspace / 工作区 / 布局」时，该行的路径指向别的 skill 或测试工作区，不算。
+    """
+    seen: list[str] = []
+    for line in body.splitlines():
+        if any(word in line for word in EXTERNAL_CONTEXT):
+            continue
+        for match in REF_PATH.finditer(line):
+            rel = match.group(1)
+            if any(marker in rel for marker in PLACEHOLDER_MARKERS):
+                continue
+            if rel not in seen and not (skill / rel).exists():
+                seen.append(rel)
+    return seen
+
+
 def check(skill: Path, workdir: Path) -> dict:
     c = Checker()
 
@@ -275,6 +301,13 @@ def check(skill: Path, workdir: Path) -> dict:
         c.add("body.progressive_disclosure", "warn", False,
               f"正文 {lines} 行但无 references/ 目录",
               "渐进式披露：细节外置，按需加载")
+
+    # --- 正文引用的文件应当存在（review-guide 判据 7 的机器化；warn：引用官方依赖或工作区布局路径属正常） ---
+    dangling = dangling_references(body, skill)
+    c.add("body.references_exist", "warn", not dangling,
+          "正文引用的本 skill 文件均存在 | 正文引用了本 skill 内不存在的文件（若指官方依赖或工作区布局请在评审中说明）："
+          + ", ".join(dangling[:5]),
+          "修正路径或补上文件；执行期按引用读取会直接失败")
 
     # --- 脚本规范 ---
     scripts_dir = skill / "scripts"

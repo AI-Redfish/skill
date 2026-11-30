@@ -291,6 +291,7 @@ def run_pi(
     flags: Sequence[str] = (),
     timeout: float = 300,
     attempts: int = 2,
+    path_prefix: os.PathLike[str] | str | None = None,
 ) -> PiResult:
     """Run ``pi -p`` once with ``prompt`` on stdin and return the parsed event stream.
 
@@ -298,11 +299,15 @@ def run_pi(
     resources Pi discovers. A timeout kills the process tree and sets
     ``timed_out``. When stdout could not be read, or Pi died before emitting
     anything, the call is retried up to ``attempts`` times in total.
+    ``path_prefix`` is put first on the child's PATH (a directory of stand-in
+    commands the agent is not allowed to run).
     """
     cmd = build_command(model=model, flags=flags)
     child_env = os.environ.copy()
     child_env.pop("CLAUDECODE", None)
     child_env["PYTHONUTF8"] = "1"
+    if path_prefix is not None:
+        child_env["PATH"] = str(path_prefix) + os.pathsep + child_env.get("PATH", "")
     argv = subprocess.list2cmdline(cmd) if os.name == "nt" else cmd
     prompt_bytes = prompt.encode("utf-8")
     result = PiResult(command=cmd)
