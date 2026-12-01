@@ -16,7 +16,7 @@ SKILL.md 的写法遵循提示词工程规范
 ├── references/         # 详细资料（命令表、格式规范、风格指南），按需加载
 ├── tests/              # 脚本单测（unittest，纯标准库即可）
 ├── evals/
-│   └── evals.json      # 端到端用例（官方 schema，见 testing-guide.md）
+│   └── evals.json      # 端到端用例（schema 见 references/schemas.md）
 └── README.md           # 面向开发者的说明（可选但推荐）
 ```
 

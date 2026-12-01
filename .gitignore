@@ -5,3 +5,7 @@
 # Local runtime and temporary outputs only; other .agents content may be versioned.
 .agents/runtime/
 .agents/out/
+
+# Python bytecode caches are regenerated on import; never version them.
+__pycache__/
+*.pyc
