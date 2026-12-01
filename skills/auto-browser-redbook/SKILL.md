@@ -4,7 +4,7 @@ description: auto-browser 自动化系列之小红书（RedNote）笔记沉淀�
 compatibility: Windows 10/11；本机已装 Chrome（Edge 备选）；Python 3.10+；脚本经 uv run 运行并按 PEP 723 自动隔离安装 playwright（无需 playwright install 浏览器）；保存媒体无需 ffmpeg；视频画面总结需 ffmpeg（仅抽帧，缺失时视频维度标注未读取，不影响保存）；音频转写不在本 skill 内。
 metadata:
   author: AI-Redfish
-  version: "0.3.0"
+  version: "0.3.1"
 ---
 
 # auto-browser-redbook — 小红书笔记沉淀（真实浏览器 + CDP 附着）
@@ -101,13 +101,20 @@ uv run scripts/redbook_clip.py --list                               # 列出已�
    （此时可不抽帧，跳过 prepare 直接 write，脚本会重新探测媒体给出 required_coverage）。
 2. **准备输入**：
    ```bash
-   uv run scripts/summarize_clip.py prepare --dir "<条目目录>"     # 主视频默认抽 6 帧、宽 ≤720
+   uv run scripts/summarize_clip.py prepare --dir "<条目目录>"     # 默认每 2s 采样一次（候选 6–30 帧），去重后保留变化帧，宽 ≤720
    ```
-   JSON 给出 `note_text`、`to_read`（图片 + 帧的绝对路径，帧在系统临时目录 `work_dir`）、
+   抽帧策略：主视频按固定间隔采样（`--interval`，默认 2s；候选点 t=k×interval，候选数超
+   `--max-frames`（默认 30）自动放大间隔、不足 `--min-frames`（默认 6）自动缩小），一次解码出
+   32×32 灰度缩略图做 8 条带差分去重：与上一保留帧任一条带有变化即保留，静止段落只留一帧。
+   `--frames` 已废弃（等价于按帧数算间隔，与 `--interval` 互斥）。
+   JSON 给出 `note_text`、`to_read`（图片 + 保留帧的绝对路径，帧在系统临时目录 `work_dir`）、
+   `sampling: {interval, max_frames, kept, candidates}`（采样参数与保留/候选数）、
+   `frames[]`（每项含 `t_label` 时间点与 `changed_bands` 相对上一保留帧变化的条带 0–7，首帧为 `[]`）、
    `required_coverage`（必须逐一标注的维度）、`degraded`（已降级项）、`originals_sha256`。
-3. **读取**：逐个读取 `to_read` 中的文件；全部读完，不抽样、不跳过。
+3. **读取**：逐个读取 `to_read` 中的文件（保留帧通常 6–30 张）；全部读完，不抽样、不跳过。
 4. **撰写正文**：按下文模板写到 `<work_dir>/body.md`（临时文件，不落条目目录）。
-   只写读到的内容：正文引用 `note_text`；图片/帧写画面与可读的内嵌字幕，帧带时间点；
+   只写读到的内容：正文引用 `note_text`；图片/帧写画面与可读的内嵌字幕，帧带时间点，
+   「视频画面」开头注明 `sampling` 的采样间隔与保留/候选帧数；
    没读到的维度写入「# 未读取维度与原因」；不凭标题、标签或封面推测画面与口播。
 5. **写入**：
    ```bash
@@ -146,7 +153,7 @@ PEP 723）；模型与转写文件都不放进条目目录。
 
 # 视频画面
 
-（按时间点：- 00:04 — 画面；内嵌字幕以「」标出）
+（首句注明采样间隔与保留帧数，如「采样间隔 2s，保留 26/26 帧」；再按时间点：- 00:04 — 画面；内嵌字幕以「」标出）
 
 # 音频与口播
 
@@ -195,7 +202,7 @@ originals_unchanged / originals_sha256（note.md 与媒体）/ tools；正文按
 笔记类型：<image-text / video>
 失败项：<failures 逐条或“无”>
 总结：summary.md 已生成 / 跳过（用户要求只保存）/ 失败（code）
-覆盖：正文 已读；图片 N/N；视频帧 N（时长）；音频 已转写 | 未转写（原因）
+覆盖：正文 已读；图片 N/N；视频帧 N（时长；采样 Xs，候选 M）；音频 已转写 | 未转写（原因）
 原件校验：originals_unchanged true | false（changed 列表）
 下一步：<如需人工处理的行动，如登录、取带 token 的链接、启用音频转写>
 ```
@@ -240,8 +247,14 @@ originals_unchanged / originals_sha256（note.md 与媒体）/ tools；正文按
    登录/风控页时脚本报 `blocked` 并终止，不硬抓。
 8. **宿主不一定能读图**：多模态能力随宿主模型而变，每会话先读一张产物图自测；
    读不出就把图片/视频画面标为未读取，不用标题/封面推测画面。
-9. **无 ffprobe**：媒体探测用 `ffmpeg -i` 的 stderr 解析；ffmpeg 缺失时媒体照常保存，
-   视频画面维度标未读取（`ffmpeg 不在 PATH`），图片仍可直接读。
+9. **无 ffprobe / 抽帧采样**：媒体探测用 `ffmpeg -i` 的 stderr 解析；ffmpeg 缺失时媒体照常保存，
+   视频画面维度标未读取（`ffmpeg 不在 PATH`），图片仍可直接读。抽帧先按间隔采样再去重：缩略图
+   解码用 `fps=1/<interval>:round=up`，第 k 张恰为 t=k×interval 的帧并与 `-ss` 抽帧对齐（默认
+   `round=near` 会晚半个间隔）；条带阈值常量 `BAND_DIFF_THRESHOLD=12`（测试条目实测：静止噪声 ≤ 6、
+   仅字幕变化 12–22、切镜 ≥ 25）过敏感会失去去重效果、过钝会漏字幕，调整后重跑单测。快剪视频每个
+   候选都有变化时保留帧 = 候选数（≤ `--max-frames`）；静止段落多时保留帧可少于 `--min-frames`，
+   都是正常结果。缩略图解码失败时不去重、按候选点全量抽取并记入 `degraded`。HEVC 1440×2880 的
+   50s 视频 prepare 约 25s（整段解码 1 次 + 每帧 seek 约 0.6s）。
 10. **音频转写不在本 skill 内**：本机无 whisper/faster-whisper 时标「音频未转写」；
     需要转写须用户同意首次下载模型（约 460MB），参考同工作空间 `auto-windows-wechat`
     skill 的 transcribe_video.py 脚本，txt 以 `--transcript` 传入，不放进条目目录。

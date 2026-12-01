@@ -83,6 +83,8 @@ def parse_benchmark(benchmark_json: Path) -> list[dict]:
         if not isinstance(stats, dict):
             continue
         if config == "delta":
+            if stats.get("pass_rate") is None:
+                continue  # no baseline was run: nothing to compare against
             rows.append({"config": "delta（with−without）",
                          "pass_rate": stats.get("pass_rate"),
                          "runs": "-"})

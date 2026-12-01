@@ -6,13 +6,14 @@ output. Behaviour is driven by environment variables so tests can exercise the
 success, error, retry, noise, hang and non-zero-exit paths without a model.
 
     STUB_PI_MODE          echo (default) | sequence | error | retry-fail | empty
-                          | noise | hang | crash | exit | toolread
+                          | noise | stall | hang | crash | exit | toolread
                           Use "|" to chain modes for successive calls ("crash|echo").
     STUB_PI_TEXT          assistant text (echo) or error message (error, retry-fail)
     STUB_PI_SEQUENCE_FILE JSON list of assistant texts; each call consumes the next one
     STUB_PI_COUNTER_FILE  file holding the sequence index (default: <sequence>.counter)
     STUB_PI_MODE_COUNTER  file holding the mode index for chained modes (default: <argv>.mode)
-    STUB_PI_SLEEP         seconds to sleep before answering (hang)
+    STUB_PI_SLEEP         seconds to sleep: ``stall`` sleeps before emitting anything;
+                          ``hang`` first emits a bash tool call, then sleeps (the agent worked)
     STUB_PI_EXIT          exit status (crash, exit)
     STUB_PI_READ_PATH     value of args.path for the read tool call (toolread)
     STUB_PI_ARGV_FILE     when set, {argv, cwd, pid} of this call is written here as JSON
@@ -93,7 +94,7 @@ def main() -> int:
     else:
         mode = modes[0]
 
-    if mode == "hang":
+    if mode == "stall":
         time.sleep(float(os.environ.get("STUB_PI_SLEEP", "30")))
     if mode in ("crash", "exit"):
         if mode == "exit":
@@ -114,6 +115,12 @@ def main() -> int:
         _emit(_line(type="tool_execution_start", toolCallId="call_1", toolName="read", args={"path": read_path}))
         _emit(_line(type="tool_execution_end", toolCallId="call_1", toolName="read",
                     result={"content": [{"type": "text", "text": "file"}], "details": {}}, isError=False, durationMs=1))
+    if mode == "hang":
+        # the agent starts working (a bash call on something other than the skill), then never finishes
+        _emit(_line(type="message_end", message={"role": "assistant", "stopReason": "toolUse", "timestamp": 0,
+                "content": [{"type": "toolcall", "id": "call_9", "toolName": "bash", "arguments": {"command": "ls"}}]}))
+        _emit(_line(type="tool_execution_start", toolCallId="call_9", toolName="bash", args={"command": "ls"}))
+        time.sleep(float(os.environ.get("STUB_PI_SLEEP", "30")))
     if mode == "retry-fail":
         _emit(_line(type="auto_retry_start", attempt=1, maxAttempts=3, delayMs=0,
                     errorMessage=os.environ.get("STUB_PI_TEXT", "403 INSUFFICIENT_BALANCE")))

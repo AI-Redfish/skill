@@ -138,9 +138,9 @@ class StageSkillTests(StubPiCase):
 
 
 class RunSingleQueryStubTests(StubPiCase):
-    def run_query(self, **stub):
+    def run_query(self, timeout=60, **stub):
         with self.run_stub(**stub):
-            return mod.run_single_query("make me a skill", "demo", "Use for demos.", 60, str(self.tmp), "stub/model", None)
+            return mod.run_single_query("make me a skill", "demo", "Use for demos.", timeout, str(self.tmp), "stub/model", None)
 
     def test_read_of_the_staged_skill_file_is_a_trigger(self):
         outcome = self.run_query(STUB_PI_MODE="toolread", STUB_PI_READ_PATH=".agents/skills/demo/SKILL.md")
@@ -175,11 +175,11 @@ class RunSingleQueryStubTests(StubPiCase):
         self.assertIn("no events", outcome.error)
 
     def test_timeout_without_progress_is_an_incomplete_run(self):
-        outcome = self.run_query(STUB_PI_MODE="stall", STUB_PI_SLEEP="60")
+        outcome = self.run_query(timeout=5, STUB_PI_MODE="stall", STUB_PI_SLEEP="60")
         self.assertEqual((outcome.triggered, outcome.error, outcome.worked_until_timeout), (False, "timed out", False))
 
     def test_timeout_after_working_is_a_valid_non_trigger(self):
-        outcome = self.run_query(STUB_PI_MODE="hang", STUB_PI_SLEEP="60")
+        outcome = self.run_query(timeout=5, STUB_PI_MODE="hang", STUB_PI_SLEEP="60")
         self.assertEqual((outcome.triggered, outcome.error, outcome.worked_until_timeout), (False, None, True))
 
 
@@ -249,7 +249,8 @@ class RunErrorTests(unittest.TestCase):
     def test_timeout_lost_pipe_and_empty_stream_are_distinguished(self):
         self.assertEqual(mod._run_error(self.result(events=[], timed_out=True), False), "timed out")
         self.assertIsNone(mod._run_error(self.result(events=[], timed_out=True), True))
-        worked = [message_end("assistant", [{"type": "toolcall", "id": "c", "toolName": "bash", "arguments": {}}], "toolUse")]
+        worked = [{"type": "message_end", "message": {"role": "assistant", "stopReason": "toolUse",
+                  "content": [{"type": "toolcall", "id": "c", "toolName": "bash", "arguments": {}}]}}]
         self.assertIsNone(mod._run_error(self.result(events=worked, timed_out=True), False),
                           "an agent that worked without reading the skill is a valid non-trigger")
         self.assertEqual(

@@ -203,23 +203,18 @@ def aggregate_results(results: dict) -> dict:
             "tokens": calculate_stats(tokens)
         }
 
-    # Calculate delta between the first two configs (if two exist)
+    # Calculate delta between the first two configs (only meaningful with a baseline)
     if len(configs) >= 2:
         primary = run_summary.get(configs[0], {})
         baseline = run_summary.get(configs[1], {})
+        run_summary["delta"] = {
+            "pass_rate": f"{primary.get('pass_rate', {}).get('mean', 0) - baseline.get('pass_rate', {}).get('mean', 0):+.2f}",
+            "time_seconds": f"{primary.get('time_seconds', {}).get('mean', 0) - baseline.get('time_seconds', {}).get('mean', 0):+.1f}",
+            "tokens": f"{primary.get('tokens', {}).get('mean', 0) - baseline.get('tokens', {}).get('mean', 0):+.0f}",
+        }
     else:
-        primary = run_summary.get(configs[0], {}) if configs else {}
-        baseline = {}
-
-    delta_pass_rate = primary.get("pass_rate", {}).get("mean", 0) - baseline.get("pass_rate", {}).get("mean", 0)
-    delta_time = primary.get("time_seconds", {}).get("mean", 0) - baseline.get("time_seconds", {}).get("mean", 0)
-    delta_tokens = primary.get("tokens", {}).get("mean", 0) - baseline.get("tokens", {}).get("mean", 0)
-
-    run_summary["delta"] = {
-        "pass_rate": f"{delta_pass_rate:+.2f}",
-        "time_seconds": f"{delta_time:+.1f}",
-        "tokens": f"{delta_tokens:+.0f}"
-    }
+        # No baseline: a delta against zero would read as a perfect improvement.
+        run_summary["delta"] = {"pass_rate": None, "time_seconds": None, "tokens": None}
 
     return run_summary
 
@@ -260,6 +255,18 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
         for r in config
     ))
 
+    # Actual run counts per configuration and eval (interrupted runs make them differ)
+    per_config = {}
+    for config, config_results in results.items():
+        per_eval: dict = {}
+        for result in config_results:
+            per_eval[result["eval_id"]] = per_eval.get(result["eval_id"], 0) + 1
+        per_config[config] = sorted(set(per_eval.values()))
+    distinct = {count for counts in per_config.values() for count in counts}
+    runs_per_configuration: object = distinct.pop() if len(distinct) == 1 else "varies: " + ", ".join(
+        f"{config}={'/'.join(map(str, per_config[config]))}" for config in per_config
+    )
+
     benchmark = {
         "metadata": {
             "skill_name": skill_name or "<skill-name>",
@@ -268,7 +275,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
             "analyzer_model": "<model-name>",
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "evals_run": eval_ids,
-            "runs_per_configuration": 3
+            "runs_per_configuration": runs_per_configuration,
         },
         "runs": runs,
         "run_summary": run_summary,
@@ -285,10 +292,11 @@ def generate_markdown(benchmark: dict) -> str:
 
     # Determine config names (excluding "delta")
     configs = [k for k in run_summary if k != "delta"]
+    has_baseline = len(configs) >= 2
     config_a = configs[0] if len(configs) >= 1 else "config_a"
-    config_b = configs[1] if len(configs) >= 2 else "config_b"
+    config_b = configs[1] if has_baseline else "config_b"
     label_a = config_a.replace("_", " ").title()
-    label_b = config_b.replace("_", " ").title()
+    label_b = config_b.replace("_", " ").title() if has_baseline else "baseline (not run)"
 
     lines = [
         f"# Skill Benchmark: {metadata['skill_name']}",
@@ -303,24 +311,28 @@ def generate_markdown(benchmark: dict) -> str:
         "|--------|------------|---------------|-------|",
     ]
 
-    a_summary = run_summary.get(config_a, {})
-    b_summary = run_summary.get(config_b, {})
-    delta = run_summary.get("delta", {})
+    a_summary = run_summary.get(config_a, {}) if configs else {}
+    b_summary = run_summary.get(config_b, {}) if has_baseline else {}
+    delta = run_summary.get("delta", {}) if has_baseline else {}
 
     # Format pass rate
     a_pr = a_summary.get("pass_rate", {})
     b_pr = b_summary.get("pass_rate", {})
-    lines.append(f"| Pass Rate | {a_pr.get('mean', 0)*100:.0f}% ± {a_pr.get('stddev', 0)*100:.0f}% | {b_pr.get('mean', 0)*100:.0f}% ± {b_pr.get('stddev', 0)*100:.0f}% | {delta.get('pass_rate', '—')} |")
+    b_pass = f"{b_pr.get('mean', 0)*100:.0f}% ± {b_pr.get('stddev', 0)*100:.0f}%" if has_baseline else "—"
+    lines.append(f"| Pass Rate | {a_pr.get('mean', 0)*100:.0f}% ± {a_pr.get('stddev', 0)*100:.0f}% | {b_pass} | {delta.get('pass_rate') or '—'} |")
 
     # Format time
     a_time = a_summary.get("time_seconds", {})
     b_time = b_summary.get("time_seconds", {})
-    lines.append(f"| Time | {a_time.get('mean', 0):.1f}s ± {a_time.get('stddev', 0):.1f}s | {b_time.get('mean', 0):.1f}s ± {b_time.get('stddev', 0):.1f}s | {delta.get('time_seconds', '—')}s |")
+    b_time_s = f"{b_time.get('mean', 0):.1f}s ± {b_time.get('stddev', 0):.1f}s" if has_baseline else "—"
+    delta_time = f"{delta['time_seconds']}s" if delta.get("time_seconds") else "—"
+    lines.append(f"| Time | {a_time.get('mean', 0):.1f}s ± {a_time.get('stddev', 0):.1f}s | {b_time_s} | {delta_time} |")
 
     # Format tokens
     a_tokens = a_summary.get("tokens", {})
     b_tokens = b_summary.get("tokens", {})
-    lines.append(f"| Tokens | {a_tokens.get('mean', 0):.0f} ± {a_tokens.get('stddev', 0):.0f} | {b_tokens.get('mean', 0):.0f} ± {b_tokens.get('stddev', 0):.0f} | {delta.get('tokens', '—')} |")
+    b_tok = f"{b_tokens.get('mean', 0):.0f} ± {b_tokens.get('stddev', 0):.0f}" if has_baseline else "—"
+    lines.append(f"| Tokens | {a_tokens.get('mean', 0):.0f} ± {a_tokens.get('stddev', 0):.0f} | {b_tok} | {delta.get('tokens') or '—'} |")
 
     # Notes section
     if benchmark.get("notes"):

@@ -138,9 +138,9 @@ class StageSkillTests(StubPiCase):
 
 
 class RunSingleQueryStubTests(StubPiCase):
-    def run_query(self, **stub):
+    def run_query(self, timeout=60, **stub):
         with self.run_stub(**stub):
-            return mod.run_single_query("make me a skill", "demo", "Use for demos.", 60, str(self.tmp), "stub/model", None)
+            return mod.run_single_query("make me a skill", "demo", "Use for demos.", timeout, str(self.tmp), "stub/model", None)
 
     def test_read_of_the_staged_skill_file_is_a_trigger(self):
         outcome = self.run_query(STUB_PI_MODE="toolread", STUB_PI_READ_PATH=".agents/skills/demo/SKILL.md")
@@ -174,9 +174,13 @@ class RunSingleQueryStubTests(StubPiCase):
         self.assertIn("launcher exploded", outcome.error)
         self.assertIn("no events", outcome.error)
 
-    def test_timeout_is_an_incomplete_run(self):
-        outcome = self.run_query(STUB_PI_MODE="hang", STUB_PI_SLEEP="60")
-        self.assertEqual((outcome.triggered, outcome.error), (False, "timed out"))
+    def test_timeout_without_progress_is_an_incomplete_run(self):
+        outcome = self.run_query(timeout=5, STUB_PI_MODE="stall", STUB_PI_SLEEP="60")
+        self.assertEqual((outcome.triggered, outcome.error, outcome.worked_until_timeout), (False, "timed out", False))
+
+    def test_timeout_after_working_is_a_valid_non_trigger(self):
+        outcome = self.run_query(timeout=5, STUB_PI_MODE="hang", STUB_PI_SLEEP="60")
+        self.assertEqual((outcome.triggered, outcome.error, outcome.worked_until_timeout), (False, None, True))
 
 
 class SandboxBinTests(unittest.TestCase):
@@ -245,6 +249,10 @@ class RunErrorTests(unittest.TestCase):
     def test_timeout_lost_pipe_and_empty_stream_are_distinguished(self):
         self.assertEqual(mod._run_error(self.result(events=[], timed_out=True), False), "timed out")
         self.assertIsNone(mod._run_error(self.result(events=[], timed_out=True), True))
+        worked = [{"type": "message_end", "message": {"role": "assistant", "stopReason": "toolUse",
+                  "content": [{"type": "toolcall", "id": "c", "toolName": "bash", "arguments": {}}]}}]
+        self.assertIsNone(mod._run_error(self.result(events=worked, timed_out=True), False),
+                          "an agent that worked without reading the skill is a valid non-trigger")
         self.assertEqual(
             mod._run_error(self.result(events=[], output_lost=True, read_errors=["stdout: OSError: 232"]), False),
             "stdout pipe lost: stdout: OSError: 232",
@@ -315,6 +323,17 @@ class RunEvalAggregationTests(unittest.TestCase):
         output = self.eval_with(worker)
         self.assertEqual(output["summary"]["errors"], 8)
         self.assertEqual(output["summary"]["passed"], 0)
+
+    def test_timed_out_untriggered_runs_are_counted(self):
+        def worker(query, *args, **kwargs):
+            if query.startswith("neg:"):
+                return mod.QueryOutcome(triggered=False, worked_until_timeout=True)
+            return mod.QueryOutcome(triggered=True)
+
+        output = self.eval_with(worker, runs=2)
+        self.assertEqual(output["results"][1]["timed_out_untriggered"], 2)
+        self.assertEqual(output["summary"]["errors"], 0)
+        self.assertEqual(output["summary"]["passed"], 2)
 
     def test_broken_pool_resubmits_unfinished_runs(self):
         """A worker process dying abruptly must not cost samples: unfinished runs go to a fresh pool."""
