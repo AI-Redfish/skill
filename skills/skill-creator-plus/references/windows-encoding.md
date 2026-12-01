@@ -6,7 +6,7 @@
 ## 典型现象（本 skill 测试阶段实测）
 
 1. **子进程 stdout 变 None**：父进程 `subprocess.run(..., text=True)`，子进程输出中文 UTF-8/GBK 与父进程解码不一致时，`_readerthread` 解码抛 `UnicodeDecodeError` → `stdout`/`stderr` 为 `None`，业务报错点却在 `json.loads(None)` 处，极具迷惑性
-2. **脚本读文件崩**：`open()`/`Path.read_text()` 无 `encoding` 参数时按 locale（GBK）解码 UTF-8 文件 → 崩溃；若带 `errors="replace"` 则中文静默变乱码（内置的 `eval-viewer/generate_review.py` 等上游脚本仍未指定 encoding，靠 `PYTHONUTF8=1` 兜底；本 skill 自写脚本一律显式 UTF-8）
+2. **官方脚本读文件崩**：`open()`/`Path.read_text()` 无 `encoding` 参数时按 locale（GBK）解码 UTF-8 文件 → 崩溃；若带 `errors="replace"` 则中文静默变乱码
 3. **工具输出乱码**：脚本 `print` 中文到 stdout，Agent/终端按不同编码读取显示乱码
 
 ## 修复（按优先级）
