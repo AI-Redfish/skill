@@ -4,7 +4,7 @@ description: auto-browser 自动化系列之 B 站（bilibili）视频沉淀：�
 compatibility: Windows 10/11；本机已装 Chrome（Edge 备选）；Python 3.10+；脚本经 uv run 运行并按 PEP 723 自动隔离安装 playwright（无需 playwright install 浏览器）；B 站音视频合并需系统 ffmpeg（winget install Gyan.FFmpeg，未装时保留分离流不阻塞）。
 metadata:
   author: AI-Redfish
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # auto-browser-bilibili — B 站视频沉淀（真实浏览器 + CDP 附着）
@@ -141,7 +141,10 @@ video_quality: "1080P 高清"    # width / height / duration / page 另列
    `qn=0&fnval=16&fourk=1` 拿 DASH。视频流优先 avc 编码（合并兼容性最好），
    音频优先 mp4a。
 4. **ffmpeg 缺失**：不要硬合并；保留分离流，装好后 `--merge` 补做。
-5. **风控边界**：只抓用户主动指定的单篇链接；不滚动、不批量、不自动浏览。
+5. **产物目录误落 skill 内**：v0.2.0 及以前用 `Path.cwd()` 定位产物根，从 skill 目录调用时产物落在
+   skill 自己的 `.agents/out/` 下并被 git 误跟踪；v0.3.0 起改为向上探测工作空间根（排除 skill 目录自身），
+   且日期改为调用时取，跨天长会话不再写错目录。历史误入库产物用 `git rm -r --cached <skill>/.agents/` 清理。
+6. **风控边界**：只抓用户主动指定的单篇链接；不滚动、不批量、不自动浏览。
    脚本新开后台标签页，抓完即关，不干扰已开页面。
 
 详细 API、画质映射与排查见 [references/bili-playbook.md](references/bili-playbook.md)。
