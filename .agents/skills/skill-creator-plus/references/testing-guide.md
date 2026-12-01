@@ -1,19 +1,19 @@
 # 测试指南：单测 + 端到端 + 环境收取 + 结果落盘
 
-测试门（SKILL.md §5）的完整标准。测试结果按官方 skill-creator 的 workspace 布局落盘，
-这样测试通过后 `gen_test_report.py` 能直接调用官方脚本出报告。
+测试门（SKILL.md §5）的完整标准。测试结果按内置工具的 workspace 布局落盘（[schemas.md](schemas.md)），
+这样测试通过后 `gen_test_report.py` 能直接出报告。
 
 ## 1. 测试层次
 
 | 层次 | 对象 | 方式 | 必需性 |
 |---|---|---|---|
-| 脚本单测 | scripts/*.py | `tests/test_*.py`（unittest 即可，纯标准库；`python -m unittest discover -s tests`） | 有脚本就必须有 |
+| 脚本单测 | scripts/*.py | `tests/test_*.py`（unittest 即可，纯标准库；`python tests/run_tests.py`） | 有脚本就必须有 |
 | 端到端 | 完整 skill 流程 | 模拟用户 prompt 走完整工作流，产物存 `outputs/` | 必须（≥2 例） |
-| 触发测试 | description | 正向应触发 + 负向不应触发用例；默认用官方 `run_eval.py`（经 Pi CLI 实测真实读取，Windows 可直接跑）；Pi 不可用时降级人工模拟；不使用 claude CLI | 必须（≥4 例：2 正 2 负） |
+| 触发测试 | description | 正向应触发 + 负向不应触发用例；默认用内置 `run_eval.py`（经 Pi CLI 实测真实读取，Windows 可直接跑）；Pi 不可用时降级人工模拟；不使用 claude CLI | 必须（≥4 例：2 正 2 负） |
 | 基准对比 | 有无 skill 差异 | with_skill vs without_skill 双跑 | 推荐（报告更有说服力） |
 
 用例来源：需求澄清阶段收集的用户说法 + review-guide 的负向/边界清单。
-端到端用例存 `<target>/evals/evals.json`（官方 schema）：
+端到端用例存 `<target>/evals/evals.json`（schema 见 [schemas.md](schemas.md)）：
 
 ```json
 {
@@ -57,7 +57,7 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
 - 敏感值只在收取瞬间出现在对话里，之后的日志/报告一律脱敏（`env_utils.py list` 默认脱敏）
 - 伪造/占位凭据只允许用于"连通性必然失败"的负向测试，结论须注明
 
-## 3. workspace 布局（与官方工具对齐）
+## 3. workspace 布局（与内置工具对齐）
 
 ```
 <workspace>/                          # <workdir>/<skill-name>-workspace/
@@ -73,12 +73,12 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
     │   │   └── run-1/
     │   │       ├── grading.json      # 断言判定（格式见下）
     │   │       └── timing.json       # {"total_tokens","duration_ms","total_duration_seconds"}
-    │   │                             # ⚠ 数值字段必须为数字（未采集填 0 + note 说明），填 null 会崩官方 aggregate_benchmark
+    │   │                             # ⚠ 数值字段必须为数字（未采集填 0 + note 说明），填 null 会崩 aggregate_benchmark
     │   └── without_skill/            # 基线（可选但推荐；同样布局）
-    └── benchmark.json|.md            # gen_test_report 调官方脚本生成
+    └── benchmark.json|.md            # gen_test_report 生成
 ```
 
-`grading.json`（官方 aggregate_benchmark/viewer 依赖的精确字段名）：
+`grading.json`（aggregate_benchmark / viewer 依赖的精确字段名）：
 
 ```json
 {
@@ -89,18 +89,18 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
 }
 ```
 
-- 判定每条断言要给**真实证据**（产物存在且内容正确），不接受"看起来对"（参考官方 grader.md）
+- 判定每条断言要给**真实证据**（产物存在且内容正确），不接受"看起来对"（参考 `agents/grader.md`）
 - 可程序化验证的断言优先写一次性校验脚本跑，而不是肉眼判断
 
 ## 4. 触发测试（description 质量）
 
 - 生成 ≥8 条 query：一半应触发（覆盖不同说法/口语/未点名场景），一半不应触发
   （**近邻负例**：关键词相近但该 skill 不该接的场景，不要用明显无关的凑数）
-- 默认自动化（能力表有 `eval`，且 `pi auth check --provider <name>` 为 ready）：
+- 默认自动化（`ensure_dependency.py` 自检 `pi.auth=ready`；Windows 设 `PYTHONUTF8=1`）：
 
-```bash
-  cd <dep> && PYTHONUTF8=1 python -m scripts.run_eval --eval-set <json> --skill-path <target> \
-      --model <provider/id> --runs-per-query 3 --num-workers 3 --timeout 300 --verbose
+  ```bash
+  cd <skill_dir> && PYTHONUTF8=1 python -m scripts.run_eval --eval-set <json> --skill-path <target> \
+      --model <provider/id> --runs-per-query 5 --num-workers 2 --timeout 300 --verbose
   ```
 
   每条查询在隔离临时项目里以 `--approve` 加载被测 skill，只有事件流里出现对其 `SKILL.md` 的
@@ -108,8 +108,8 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
   却无法真的起评估/克隆/装包（见 gate-pitfalls §7）。结果看每条的 `triggers/runs/errors`：出现 `Warning: run did not complete`
   或 `errors>0` 说明有运行未完成（超时/模型错误），先看告警原因（余额 403、限流）再下结论——
   未完成的运行不计入分母，无已完成运行的查询不会通过
-- 达标线：正向 ≥85% 触发、负向 100% 不触发。边界用例建议 `--runs-per-query 5`：3 次样本下
-  2/3 与 3/3 的差异多为噪声，5 次才看得出趋势
+- 达标线：正向 ≥85% 触发、负向 100% 不触发。每查询 ≥5 次（3 次样本下 2/3 与 3/3 的差异多为噪声；
+  共享配额下总有未完成运行，样本多一点才站得住）；并发 ≤2（见 gate-pitfalls §8）
 - Pi 不可用（未安装/403/限流持续）：降级人工模拟——逐条对照 description 的触发语与
   「不适用场景」推演，并在 grading 的 `note` 与测试报告中标注降级原因
 - 结果并入 workspace；触发率不达标 → 属于评审问题：`test-fail` 退回，
@@ -129,9 +129,24 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
 
 ```bash
 uv run <skill_dir>/scripts/gen_test_report.py --workspace <workspace> --skill-name <name> \
-    [--trigger-results <run_loop.json>]     # 做过官方 loop 优化时附上
+    [--trigger-results <run_loop.json>]     # 做过 run_loop 优化时附上
 ```
 
-产物在 `<workspace>/reports/`：`benchmark.json/md`（官方 aggregate_benchmark）、
-`review.html`（官方评审页静态版）、`trigger-report.html`（可选）、`test-report.md`（汇总）。
+产物在 `<workspace>/reports/`：`benchmark.json/md`（aggregate_benchmark）、
+`review.html`（评审页静态版）、`trigger-report.html`（可选）、`test-report.md`（汇总）。
 向用户汇报：通过率、各配置对比、门禁轮次与置信度、降级项（如有）。
+
+## 7. 本 skill 自身测试的经验（沉淀，适用于被创建 skill 的脚本测试）
+
+- **CLI / 子进程类脚本用桩可执行文件做确定性测试**：把一个假命令（如 `pi.cmd` + 无扩展名 sh 脚本）放到 PATH 最前面，
+  按环境变量吐出预设事件流（成功 / 模型错误 / 重试耗尽 / 先干活再超时 / 非零退出 / 输出乱码），
+  stdin 传参、超时杀进程树、输出丢失重试这些路径就能零模型成本、确定性地回归（见 `tests/stub_pi.py`、`tests/pi_stub.py`）。
+- **超时的语义要分清**：「毫无进展的超时」是未完成（不计入分母）；「干了活到超时但从未读 skill」是有效的未触发样本。
+- **端到端测试要给完整工具**（skill 必须真的执行脚本）：一次只跑一个用例并盯住；跑完清理命令行含沙箱目录的残留进程；
+  评估用的替身沙箱只拦按名字解析的命令。
+- **评分只依赖已保存的证据**（事件流 + 文件清单），并提供离线重评（`--regrade`），让评分可复核；启发式规则修订时保留旧评分备查。
+- **断言要求工具调用「成功」且是「skill 自身的脚本」**：无 skill 的基线 agent 被要求「运行 X」时，会自己写一个替身脚本跑一遍来交差。
+- **「只问一个问题」的判定**：主问题之后的提示性列表不计为问题；否则任何以疑问号结尾的句子（含列表里的独立问题）逐条计数。
+  判断段落是否以疑问结尾前先剥掉 Markdown 强调符号（`？**`）。
+- **`unittest.TestCase` 子类不要定义 `run()`**（会覆盖 `TestCase.run`，测试空跑通过）；超时类用例的睡眠值要远大于超时值。
+- 测试输出含中文时两端对齐编码：子进程环境 `PYTHONUTF8=1`，父进程 `encoding="utf-8", errors="replace"`。

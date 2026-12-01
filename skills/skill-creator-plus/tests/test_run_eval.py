@@ -152,8 +152,11 @@ class RunSingleQueryStubTests(StubPiCase):
         self.assertEqual((outcome.triggered, outcome.error), (False, None))
 
     def test_the_project_is_disposable_and_blocked_commands_are_shadowed(self):
-        self.run_query(STUB_PI_TEXT="no")
-        record = stub_record(self.env)
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ, {mod.SANDBOX_ROOT_ENV: root}):
+            self.run_query(STUB_PI_TEXT="no")
+            record = stub_record(self.env)
+            self.assertTrue(Path(record["cwd"]).is_relative_to(root), "sandbox created under the dedicated root")
+            self.assertEqual(sorted(os.listdir(root)), [], "nothing left under the root afterwards")
         self.assertFalse(Path(record["cwd"]).exists(), "temporary project was not removed")
         argv = record["argv"]
         self.assertIn("--approve", argv)
@@ -286,9 +289,9 @@ class RunEvalAggregationTests(unittest.TestCase):
         {"query": "neg: write a script", "should_trigger": False},
     ]
 
-    def eval_with(self, worker, runs=4, threshold=0.5):
+    def eval_with(self, worker, runs=4, threshold=0.5, **kwargs):
         return mod.run_eval(self.EVAL_SET, "demo", "d", num_workers=2, timeout=1, project_root=Path("."), runs_per_query=runs,
-                            trigger_threshold=threshold, model=None, skill_source=None, worker=worker)
+                            trigger_threshold=threshold, model=None, skill_source=None, worker=worker, **kwargs)
 
     def test_rates_and_pass_fail(self):
         output = self.eval_with(scripted_worker("pos:"))
@@ -368,6 +371,29 @@ class RunEvalAggregationTests(unittest.TestCase):
         output = self.eval_with(worker, runs=2)
         self.assertEqual(output["results"][0]["error_details"], ["timed out"])
         self.assertEqual(output["results"][1]["error_details"], [])
+
+    def test_checkpoint_then_resume_runs_only_the_rest(self):
+        with tempfile.TemporaryDirectory() as td:
+            checkpoint = Path(td) / "eval.checkpoint.json"
+            worker = scripted_worker("pos:")
+            first = self.eval_with(worker, runs=4, checkpoint=checkpoint)
+            self.assertEqual(first["summary"]["errors"], 0)
+            saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+            self.assertEqual({q: len(r) for q, r in saved.items()}, {"pos: build a skill": 4, "neg: write a script": 4})
+            self.assertFalse(checkpoint.with_suffix(".json.tmp").exists(), "atomic write leaves no temp file")
+            # a second session only needs the runs that are missing
+            with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                second = self.eval_with(worker, runs=6, checkpoint=checkpoint, resume=True)
+            self.assertIn("Resuming: 8 finished run(s)", stderr.getvalue())
+            self.assertEqual([r["runs"] for r in second["results"]], [6, 6])
+            self.assertEqual(second["summary"]["errors"], 0)
+
+    def test_resume_without_checkpoint_starts_fresh(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                output = self.eval_with(scripted_worker("pos:"), runs=2, checkpoint=Path(td) / "none.json", resume=True)
+            self.assertIn("starting fresh", stderr.getvalue())
+            self.assertEqual([r["runs"] for r in output["results"]], [2, 2])
 
 
 class RunEvalCliTests(StubPiCase):

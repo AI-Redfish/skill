@@ -8,8 +8,8 @@
 
 1. **机器检查**：`review_checklist.py` 全过（error=0；warning 逐条确认"可接受"或修复）
 2. **AI 设计评审**：下文清单 A
-3. **AI 实现评审**：下文清单 B（可参考官方 `agents/grader.md` 的证据标准、
-   `agents/analyzer.md` 的分析视角，能力表有 `agents` 时读取）
+3. **AI 实现评审**：下文清单 B（可参考内置 `agents/grader.md` 的证据标准、
+   `agents/analyzer.md` 的分析视角）
 4. **置信度判定**：对照清单 C 逐条自评，≥95% 才 `gate.py review-pass`
 
 每轮评审意见写入 `<workspace>/review-round-N.md`（结构见文末）。
@@ -99,12 +99,12 @@
 <上文模板>
 ```
 
-## 与官方评审助手的配合
+## 与内置评审助手的配合
 
 AI 评审本身遵循输出审查闭环：形成评审结论→自查（证据是否真实、是否遗漏）→修正→
 再审查，直到 95% 信心才写入 review-round-N.md。
 
-能力表有 `agents` 时（官方 agents/grader.md 等）：
+内置的 `agents/`（grader.md / analyzer.md / comparator.md）：
 - 对**测试产物**的断言判定参考 grader.md 的证据标准（PASS 需真实证据，非表面合规）
 - 对**基准数据**的解读参考 analyzer.md（区分"无论有无 skill 都过"的非区分性断言、
   高方差易碎用例、时间/ token 取舍）

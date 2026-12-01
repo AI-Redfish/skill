@@ -26,7 +26,7 @@ import sys
 import tempfile
 from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from scripts import pi_cli
@@ -43,6 +43,10 @@ EVAL_FLAGS = ("--approve",)
 #: and eat the shared model quota. Stand-ins that fail fast are put first on PATH.
 SANDBOX_BLOCKED_COMMANDS = ("python", "python3", "py", "pip", "pip3", "uv", "git", "npx", "npm")
 SANDBOX_NOTICE = "[trigger-evaluation sandbox] '{name}' is not available in this throwaway project; answer in text instead."
+#: Sandboxes live under this directory when the variable is set (else the system
+#: temp dir). A dedicated root keeps them apart from other sessions' temp files,
+#: so cleanups can be scoped to it and never hit a run that is still in flight.
+SANDBOX_ROOT_ENV = "SKILL_EVAL_SANDBOX_ROOT"
 
 
 def find_project_root() -> Path:
@@ -147,6 +151,14 @@ def stage_sandbox_bin(directory: Path) -> Path:
     return directory
 
 
+def _sandbox_root() -> str | None:
+    root = os.environ.get(SANDBOX_ROOT_ENV, "").strip()
+    if not root:
+        return None
+    Path(root).mkdir(parents=True, exist_ok=True)
+    return root
+
+
 def run_single_query(
     query: str,
     skill_name: str,
@@ -157,7 +169,7 @@ def run_single_query(
     skill_source=None,
 ) -> QueryOutcome:
     """Run a query against the staged skill in a disposable project and detect a real skill read."""
-    workdir = Path(tempfile.mkdtemp(prefix="skill-creator-eval-"))
+    workdir = Path(tempfile.mkdtemp(prefix="skill-creator-eval-", dir=_sandbox_root()))
     sandbox_bin = workdir.parent / (workdir.name + ".bin")
     try:
         skill_dir = workdir / ".agents" / "skills" / skill_name
@@ -212,6 +224,21 @@ def _run_error(result: pi_cli.PiResult, triggered: bool) -> str | None:
 POOL_RESTART_ATTEMPTS = 3
 
 
+def _write_checkpoint(checkpoint: Path | None, outcomes: dict[str, list[QueryOutcome]]) -> None:
+    """Atomically record every finished run so an interrupted eval can resume."""
+    if checkpoint is None:
+        return
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
+    tmp = checkpoint.with_suffix(checkpoint.suffix + ".tmp")
+    tmp.write_text(json.dumps({q: [asdict(o) for o in runs] for q, runs in outcomes.items()}, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, checkpoint)
+
+
+def _load_checkpoint(checkpoint: Path) -> dict[str, list[QueryOutcome]]:
+    saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+    return {q: [QueryOutcome(**run) for run in runs] for q, runs in saved.items()}
+
+
 def run_eval(
     eval_set: list[dict],
     skill_name: str,
@@ -224,6 +251,8 @@ def run_eval(
     model: str | None = None,
     skill_source=None,
     worker=None,
+    checkpoint: Path | None = None,
+    resume: bool = False,
 ) -> dict:
     """Run the full eval set and return results.
 
@@ -231,10 +260,24 @@ def run_eval(
     runs on threads because it does not need to be picklable. If a process pool
     breaks (a worker died abruptly), the runs that did not finish are
     resubmitted on a fresh pool up to :data:`POOL_RESTART_ATTEMPTS` times.
+    With ``checkpoint`` every finished run is saved; with ``resume`` the runs
+    already in that file count towards ``runs_per_query`` and are not repeated.
     """
     outcomes: dict[str, list[QueryOutcome]] = {item["query"]: [] for item in eval_set}
+    if resume and checkpoint is not None and checkpoint.is_file():
+        for query, runs in _load_checkpoint(checkpoint).items():
+            if query in outcomes:
+                outcomes[query] = runs
+        restored = sum(len(runs) for runs in outcomes.values())
+        print(f"Resuming: {restored} finished run(s) loaded from {checkpoint}", file=sys.stderr)
+    elif resume:
+        print("Resuming: no checkpoint yet, starting fresh", file=sys.stderr)
     call = worker or run_single_query
-    remaining = [item["query"] for item in eval_set for _ in range(runs_per_query)]
+
+    def missing(query: str) -> int:
+        return max(0, runs_per_query - len(outcomes[query]))
+
+    remaining = [item["query"] for item in eval_set for _ in range(missing(item["query"]))]
 
     for attempt in range(1, POOL_RESTART_ATTEMPTS + 1):
         if not remaining:
@@ -263,6 +306,7 @@ def run_eval(
                 if outcome.error and not outcome.triggered:
                     print(f"Warning: run did not complete for {query[:60]!r}: {outcome.error}", file=sys.stderr)
                 outcomes[query].append(outcome)
+                _write_checkpoint(checkpoint, outcomes)
         if interrupted:
             print(
                 f"Warning: a worker process died abruptly ({len(interrupted)} run(s) unfinished); "
@@ -328,6 +372,10 @@ def main():
     parser.add_argument("--runs-per-query", type=int, default=3, help="Number of runs per query")
     parser.add_argument("--trigger-threshold", type=float, default=0.5, help="Trigger rate threshold")
     parser.add_argument("--model", default=None, help="Model for Pi (provider/id); default: Pi's configured model")
+    parser.add_argument("--checkpoint", default=None,
+                        help="Save every finished run to this JSON file (lets an interrupted eval resume)")
+    parser.add_argument("--resume", action="store_true",
+                        help="with --checkpoint: count the runs already saved towards --runs-per-query and run only the rest")
     parser.add_argument("--verbose", action="store_true", help="Print progress to stderr")
     args = parser.parse_args()
     configure_stdio()
@@ -345,6 +393,7 @@ def main():
     if args.verbose:
         print(f"Evaluating: {description}", file=sys.stderr)
         print(f"Blocked in the sandbox (fail-fast stand-ins first on PATH): {', '.join(SANDBOX_BLOCKED_COMMANDS)}", file=sys.stderr)
+        print(f"Sandboxes under: {_sandbox_root() or tempfile.gettempdir()} (set {SANDBOX_ROOT_ENV} to keep them apart from other sessions'", file=sys.stderr)
 
     output = run_eval(
         eval_set=eval_set,
@@ -357,6 +406,8 @@ def main():
         trigger_threshold=args.trigger_threshold,
         model=args.model,
         skill_source=skill_path,
+        checkpoint=Path(args.checkpoint) if args.checkpoint else None,
+        resume=args.resume,
     )
 
     if args.verbose:

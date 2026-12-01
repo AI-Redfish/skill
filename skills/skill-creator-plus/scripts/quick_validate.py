@@ -1,13 +1,60 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pyyaml>=6"]
+# ///
 """
 Quick validation script for skills - minimal version
+
+PyYAML is optional: without it the frontmatter is read with a small built-in
+parser (top-level keys only), which covers every rule checked below. The PEP
+723 header above lets ``uv run`` install PyYAML when a strict YAML parse is wanted.
 """
 
 import sys
 import os
 import re
-import yaml
 from pathlib import Path
+
+try:
+    import yaml
+except ImportError:  # plain python without PyYAML: use the built-in parser below
+    yaml = None
+
+
+def _parse_frontmatter_builtin(text: str) -> dict:
+    """Top-level ``key: value`` pairs; block scalars (``|``/``>``) are joined with spaces."""
+    result: dict = {}
+    current = None
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[:1] in (" ", "\t"):
+            if current and isinstance(result[current], str):
+                result[current] = (result[current] + " " + line.strip()).strip()
+            continue
+        key, sep, value = line.partition(":")
+        if not sep:
+            continue
+        key, value = key.strip(), value.strip()
+        if value in ("|", ">", "|-", ">-", "|+", ">+"):
+            result[key] = ""
+        else:
+            result[key] = value.strip("\"'")
+            if not value:
+                result[key] = ""
+        current = key
+    return result
+
+
+def parse_frontmatter(frontmatter_text: str):
+    """(data, error): parsed mapping or an error message for invalid YAML."""
+    if yaml is not None:
+        try:
+            return yaml.safe_load(frontmatter_text), None
+        except yaml.YAMLError as e:
+            return None, f"Invalid YAML in frontmatter: {e}"
+    return _parse_frontmatter_builtin(frontmatter_text), None
 
 def validate_skill(skill_path):
     """Basic validation of a skill"""
@@ -18,8 +65,8 @@ def validate_skill(skill_path):
     if not skill_md.exists():
         return False, "SKILL.md not found"
 
-    # Read and validate frontmatter
-    content = skill_md.read_text()
+    # Read and validate frontmatter (always UTF-8: skills are UTF-8, the console may be GBK)
+    content = skill_md.read_text(encoding="utf-8-sig")
     if not content.startswith('---'):
         return False, "No YAML frontmatter found"
 
@@ -30,13 +77,12 @@ def validate_skill(skill_path):
 
     frontmatter_text = match.group(1)
 
-    # Parse YAML frontmatter
-    try:
-        frontmatter = yaml.safe_load(frontmatter_text)
-        if not isinstance(frontmatter, dict):
-            return False, "Frontmatter must be a YAML dictionary"
-    except yaml.YAMLError as e:
-        return False, f"Invalid YAML in frontmatter: {e}"
+    # Parse YAML frontmatter (PyYAML when available, built-in parser otherwise)
+    frontmatter, parse_error = parse_frontmatter(frontmatter_text)
+    if parse_error:
+        return False, parse_error
+    if not isinstance(frontmatter, dict):
+        return False, "Frontmatter must be a YAML dictionary"
 
     # Define allowed properties
     ALLOWED_PROPERTIES = {'name', 'description', 'license', 'allowed-tools', 'metadata', 'compatibility'}

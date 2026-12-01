@@ -1,6 +1,21 @@
----
-name: skill-creator
-description: Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, edit, or optimize an existing skill, run evals to test a skill, benchmark skill performance with variance analysis, or optimize a skill's description for better triggering accuracy.
+# Skill 创建与优化操作手册（原官方 skill-creator 正文）
+
+> 2026-11-30 `skill-creator` 并入本 skill 时，其 SKILL.md 正文移入本文件作为操作手册：
+> 怎么澄清意图、写 SKILL.md、设计测试用例、跑端到端对比、评分、看评审页、改进 skill、
+> 盲比、优化 description。**流程与门禁以本 skill 的 `SKILL.md` 为准**；本文件只提供做法与经验，
+> 文中提到的 `agents/`、`assets/`、`eval-viewer/`、`references/schemas.md`、`scripts/` 都在本 skill 目录内。
+> 文中的 "Claude" 指执行 skill 的智能体；脚本一律经 Pi CLI 运行（见 `SKILL.md` §5）。
+
+## 目录
+
+- 创建 skill：捕获意图 / 访谈与调研 / 写 SKILL.md（编写指南、输出格式、写法风格、测试用例）
+- 运行与评估测试用例：Step 1 同时起跑（with-skill 与基线）→ Step 2 起草断言 → Step 3 记录计时 →
+  Step 4 评分、聚合、启动评审页 → Step 5 读反馈
+- 改进 skill：怎么想改进、迭代循环
+- 进阶：盲比（blind comparison）
+- description 优化：生成触发评估查询 → 用户过目 → 优化循环 → 触发机制 → 应用结果 → 打包交付
+- 特定环境说明（Claude.ai / Cowork）与参考文件
+
 ---
 
 # Skill Creator
