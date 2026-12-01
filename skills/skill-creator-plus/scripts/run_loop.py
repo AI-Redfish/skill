@@ -59,8 +59,15 @@ def run_loop(
     live_report_path: Path | None = None,
     log_dir: Path | None = None,
     improve_timeout: int = 600,
+    checkpoint: Path | None = None,
+    resume: bool = False,
 ) -> dict:
-    """Run the eval + improvement loop. Both steps run through the Pi CLI."""
+    """Run the eval + improvement loop. Both steps run through the Pi CLI.
+
+    ``checkpoint`` (with ``resume``) lets an interrupted loop re-use the runs
+    already finished for each iteration; the file is split per iteration
+    (``<stem>.iter<N>.json``) because every iteration tests a new description.
+    """
     project_root = find_project_root()
     name, original_description, content = parse_skill_md(skill_path)
     current_description = description_override or original_description
@@ -97,6 +104,10 @@ def run_loop(
             runs_per_query=runs_per_query,
             trigger_threshold=trigger_threshold,
             model=model,
+            # the real skill body with the candidate description, like run_eval's CLI
+            skill_source=skill_path,
+            checkpoint=checkpoint.with_name(f"{checkpoint.stem}.iter{iteration}.json") if checkpoint else None,
+            resume=resume,
         )
         eval_elapsed = time.time() - t0
 
@@ -256,6 +267,9 @@ def main():
     parser.add_argument("--holdout", type=float, default=0.4, help="Fraction of eval set to hold out for testing (0 to disable)")
     parser.add_argument("--model", required=True, help="Model for Pi (provider/id), used for eval runs and improvements")
     parser.add_argument("--improve-timeout", type=int, default=600, help="Timeout for each description-improvement call in seconds")
+    parser.add_argument("--checkpoint", default=None,
+                        help="Save every finished eval run to <stem>.iter<N>.json (lets an interrupted loop resume)")
+    parser.add_argument("--resume", action="store_true", help="count the runs already in the per-iteration checkpoints")
     parser.add_argument("--verbose", action="store_true", help="Print progress to stderr")
     parser.add_argument("--report", default="auto", help="Generate HTML report at this path (default: 'auto' for temp file, 'none' to disable)")
     parser.add_argument("--no-browser", action="store_true", help="Write the report without opening a browser (headless/agent runs)")
@@ -311,6 +325,8 @@ def main():
         live_report_path=live_report_path,
         log_dir=log_dir,
         improve_timeout=args.improve_timeout,
+        checkpoint=Path(args.checkpoint) if args.checkpoint else None,
+        resume=args.resume,
     )
 
     # Save JSON output
