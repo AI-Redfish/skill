@@ -111,12 +111,8 @@ def parse_frontmatter(text: str) -> tuple[dict, str] | None:
     return meta, body
 
 
-def third_party_imports(path: Path, local_packages: set[str] = frozenset()) -> list[str]:
-    """返回文件中 import 的非标准库顶层模块名。解析失败返回 []（交给其他检查）。
-
-    ``local_packages`` are packages inside the skill itself (e.g. ``scripts``);
-    importing them is not a third-party dependency.
-    """
+def third_party_imports(path: Path) -> list[str]:
+    """返回文件中 import 的非标准库顶层模块名。解析失败返回 []（交给其他检查）。"""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8-sig", errors="replace"))
     except (SyntaxError, OSError):
@@ -129,7 +125,7 @@ def third_party_imports(path: Path, local_packages: set[str] = frozenset()) -> l
                 mods.add(a.name.split(".")[0])
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             mods.add(node.module.split(".")[0])
-    local = {p.stem for p in path.parent.glob("*.py")} | set(local_packages)
+    local = {p.stem for p in path.parent.glob("*.py")}
     return sorted(m for m in mods if m not in stdlib and m not in local and m != "__future__")
 
 
@@ -316,13 +312,11 @@ def check(skill: Path, workdir: Path) -> dict:
     # --- 脚本规范 ---
     scripts_dir = skill / "scripts"
     py_files = sorted(scripts_dir.glob("*.py")) if scripts_dir.is_dir() else []
-    # skill 自身的包（含 __init__.py 的子目录，如 scripts）不算第三方依赖
-    local_packages = {d.name for d in skill.iterdir() if d.is_dir() and (d / "__init__.py").is_file()}
     for sf in py_files:
         text = sf.read_text(encoding="utf-8-sig", errors="replace")
         rel = f"scripts/{sf.name}"
         has_pep723 = "# /// script" in text
-        non_std = third_party_imports(sf, local_packages)
+        non_std = third_party_imports(sf)
         if non_std:
             c.add(f"scripts.pep723.{sf.name}", "error", has_pep723,
                   f"{rel} 第三方依赖（{', '.join(non_std)}）已用 PEP 723 声明 | "
