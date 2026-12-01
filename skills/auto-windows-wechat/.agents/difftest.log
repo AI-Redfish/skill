@@ -1,5 +1,0 @@
-[channels_probe] 缓存候选目录（按新增字节排序，Top 15）：
-[channels_probe]  +0.1MB  1 个文件  .agents\difftest
-[channels_probe]      e.g. fake_cache_blob.bin
-Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='utf-8'>
-OSError: [Errno 22] Invalid argument
