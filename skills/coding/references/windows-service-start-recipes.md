@@ -21,7 +21,15 @@ Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(java|node)' } |
   `find . -path '*/target' -prune -o -type f -name '*.java' -newer <jar> -print`
 - 读 `logback-spring.xml`：`logging.console.threshold`（如默认 WARN → 控制台无 `Started` 行）、文件 appender 路径（如 `./zzlogs/${APP_NAME}`）。
 
-## 2. 分离启动：WMI → 隐藏 PowerShell → Start-Process
+## 2. Java 首次启动判定
+
+首次启动前确认现有 JAR/构建产物、对应源码与构建命令，并解析项目使用的绝对 JDK 路径。比较源码与产物时间戳；产物缺失、无效或源码更新时才对目标模块执行项目原生 clean 和最小构建，否则复用现有产物。Maven worktree 构建可加 `-Dmaven.gitcommitid.skip=true`，避免缺少 Git 元数据导致构建失败。构建及启动命令使用参数数组，Java JAR 启动必须显式包含 `-jar`。
+
+优先使用适用的已有启动脚本和产物。Nacos 地址、namespace、group 等连接项若已确认可由运行参数覆盖，不因连接地址变化重建；配置的实际优先级仍须依据项目版本和配置源确认。前端代理目标与 Nacos 下发的服务端口不一致时，先核对端口映射/代理配置，再决定是否调整；不要因请求路径或端口不匹配盲目 clean/build 或重复启动。`javapath` 等 Java 启动器可能使启动器 PID 与实际 JVM PID 不同，按命令行和进程父子关系确认 JVM，日志与 PID 记录应能区分两者。
+
+首次或未验证的启动命令先单独启动一个服务，确认命令有效且满足启动状态后，再按依赖层和启动峰值预算动态补位；成功的启动配方后续直接复用。该确认仅检查进程存活、目标端口监听、启动日志标志，不包含健康接口、浏览器或功能验证。
+
+## 3. 分离启动：WMI → 隐藏 PowerShell → Start-Process
 
 要点：`&`、工具内直接 `Start-Process` 仍可能处于 Agent 工具的进程树内，会话结束被连带终止。用 CIM `Win32_Process.Create` 创建进程，其父进程是 WMI 宿主而非 Agent shell。内层脚本用 `-EncodedCommand`（UTF-16LE Base64）传递，避免多层引号转义。WMI 创建的进程不继承当前 shell 的 PATH，java/pnpm 用绝对路径，Node 需要时在脚本内补 PATH。
 
@@ -52,22 +60,22 @@ launch() { local b64; b64=$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base
 - JVM 参数与工作目录沿用项目既有用法；启动命令必须含 `-jar`。从 `hs_err_pid*.log` 的 `Command Line:` 复原命令时会缺 `-jar`（JVM 只记录 jar 路径为 java_command），不可照抄。
 - 先拉起启动最快的服务验证命令，再批量拉起；多个重服务错开数秒，降低磁盘与内存峰值。
 
-## 3. 启动后 10 秒快速检查
+## 4. 启动后 10 秒快速检查
 
 - 读新 PID 文件；确认进程存活、`err` 日志为空、`out` 日志在增长；有 `launch-error-*.txt` 直接读原因。
 - 典型失败：`错误: 找不到或无法加载主类 <jar 路径>` → 缺 `-jar`；`wmi-rc` 非 0 → 命令行或目录错误。
 - 核对脱离成功：`Get-CimInstance Win32_Process -Filter "ProcessId=<pid>"` 的 `ParentProcessId` 对应进程已不存在。
 
-## 4. 就绪轮询（有上限，逐服务）
+## 5. 就绪轮询（有上限，逐服务）
 
-- 每个服务两项同时满足才算就绪：启动标志（`Started <App>` 或应用自定义标志）+ 目标端口由本次 PID 持有。
+- 每个服务同时满足三项才算达到启动状态：进程存活、目标端口由本次服务进程持有、启动标志（`Started <App>` 或应用自定义标志）出现。
 - 标志位置逐服务确认：控制台阈值 WARN 的服务只在文件日志出现 `Started`；追加写的文件日志按启动时间过滤行。
 - 轮询间隔 15 秒；总上限取历史最慢启动耗时的 1.5–2 倍（示例：单服务 133–192 s，四服务并发拉起后全部就绪约 2–3.5 分钟）。超时后看日志与进程，报告失败/仍在启动，不重复启动。
 - 脱离会话后服务会继续运行；结束任务时只停止能确认归属的 PID。
 
-## 5. 注册中心核对
+## 6. 独立运行验证：注册中心核对
 
-凭据从被测项目 `.agents/runtime/.env` 读取，只输出实例信息，不回显 token 或密码：
+本节属于启动后的独立运行/集成验证，不属于启动状态确认。仅在用户明确要求并单独授权时执行；普通启动不得调用注册中心接口。凭据从被测项目 `.agents/runtime/.env` 读取，只输出必要实例信息，不回显 token 或密码：
 
 ```bash
 set -a; source <(tr -d '\r' < .agents/runtime/.env); set +a
@@ -79,12 +87,12 @@ curl -s "http://${NACOS_SERVER_ADDR}/nacos/v1/ns/instance/list?serviceName=upms&
 - 配置注入方式先确认：`bootstrap.yml` 的 `@discovery.server-addr@` 是 Maven resource filtering，在 `-P <profile>` 构建期烘焙进 jar；切换环境要重新构建，运行时改 `NACOS_*` 环境变量无效。
 - 实例 IP 不是预期网卡（VPN/Tailscale 在线时注册到 `100.x` 地址）：本机访问不受影响，跨机器访问异常。处理：断开 VPN 后重启，或启动参数加 `--spring.cloud.inetutils.preferred-networks=<网段>`，由用户决定。
 
-## 6. 坑清单
+## 7. 坑清单
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 上一会话启动的服务全部消失，日志无关闭标志 | 服务处于 Agent 进程树内，会话结束时被连带终止 | 用第 2 节方式启动，并核对父进程已不存在 |
-| 进程启动后立即退出，err 日志「找不到或无法加载主类 <jar>」 | 命令缺 `-jar`（从 hs_err 复原命令易漏） | 补 `-jar`；先拉起一个服务验证再批量 |
+| 上一会话启动的服务全部消失，日志无关闭标志 | 服务处于 Agent 进程树内，会话结束时被连带终止 | 用第 3 节方式启动，并核对父进程已不存在 |
+| 进程启动后立即退出，err 日志「找不到或无法加载主类 <jar>」 | 命令缺 `-jar`（从 hs_err 复原命令易漏） | 补 `-jar`；先拉起一个服务确认命令有效，再按预算补位 |
 | 控制台始终没有 `Started` 行 | 控制台日志阈值 WARN，INFO 只写文件 appender | 到文件日志（如 `zzlogs/<app>/`）按启动时间查 |
 | 注册中心实例 IP 为 `100.x`/虚拟网卡 | VPN 或 Tailscale 网卡被 InetUtils 选中 | 断开 VPN 重启，或指定 preferred-networks（用户决定） |
 | JVM 以 `hs_err_pid*.log` 崩溃、`insufficient memory` | 原生内存不足（非堆 OOM），多服务 + 前端 + 浏览器超预算 | 启动前算内存：每个 JVM 约 Xmx + 0.5–1 GB；报告后调小堆/错峰/关闭大内存应用 |
