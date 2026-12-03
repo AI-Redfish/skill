@@ -4,7 +4,7 @@ description: 为 basic-platform-service SQL 归档仓库创建、同步、审查
 compatibility: 修复脚本为 Python 3.9+ 纯标准库（uv run 或 python 直跑）；预检依赖仓库内 scripts/ci/check-dict-timestamp.sh（bash）。适用于 basic-platform-service-sql 仓库（<engine>/<database>/ 归档结构，已落地 mysql/ 与 kingbase/）。
 metadata:
   author: AI-Redfish
-  version: "3.6.2"
+  version: "3.7.0"
 ---
 
 # 关系型数据库 SQL 迁移 — 多引擎 Flyway 归档编写与字典表时间字段治理
@@ -35,7 +35,7 @@ metadata:
 
 ### 验证环境信息：缺失必须先问用户，不得跳过、不得猜测
 
-1. 先从现有来源收集：会话上下文、仓库 `scripts/flyway-migrate.sh`、环境变量（`MYSQL_JDBC_BASE` 等）。
+1. 先从现有来源收集：会话上下文、仓库 `scripts/flyway-migrate.sh`、环境变量（`MYSQL_JDBC_BASE` 等）、会话已加载的 AgentR 数据源 MCP 连接清单（`*_list_connections`，按用户给的连接名选取）。
 2. 仍缺失时，通过对话向用户**一次性**发出填写模板索取（属资料收集，不适用「一次只问一个」）：
 
    > 请提供验证环境（须为与生产隔离的测试/开发库）：引擎（mysql/kingbase）、主机、端口、数据库/schema、用户、密码（建议只给环境变量名，勿发明文）、客户端命令（mysql/ksql，缺省自动探测）。
@@ -78,6 +78,7 @@ V{YYYY.MM.DD.HH.mm.SS}_{迭代版本}.{顺序号}__{db}_{ops_type}.sql
 - **时间戳**：同一迭代内复用该迭代的批次时间戳，顺序号保证同内执行顺序，新迭代用新时间戳保证跨迭代先后（历史实证：`6.0.8.1.27~36` 全部为 `2026.09.30.10.00.00`；`6.0.9.2.1~.4` 与 `.6` 均为 `2026.11.17.16.12.06`）。批次前缀从同迭代既有文件名提取：`ls <engine>/<db>/ | grep "_{迭代版本}."` 后解析 `V{...}_` 段取多数派。**禁止**把生成时刻当作时间戳来源——即使当天生成新 `.N+1` 文件也复用批次前缀（实战教训：`6.0.9.2.6` 首次误用生成时刻 `2026.11.20.10.51.00`，被仓库 owner 纠正后 `git mv` 改名返工）。全新迭代首文件无既有前缀时才新取时间戳；批次内存在多个前缀时以用户指定为准。
 - **禁止**使用无顺序号的固定产品版本段作为新文件版本段（如 `6.0.00.00`、`6.0.09.01` 均为反例：前者是历史遗留风格，后者已被仓库owner纠正）；也不要轻信需求文档中建议的文件名，以归档仓库实际文件名为准。
 - **双端文件名完全一致**（MySQL 与 Kingbase 仅内容不同，文件名含版本段逐字相同）；归档仓库与上游业务仓库 gateway Flyway 目录保持镜像，改名必须双端同步。
+- **撤销类脚本（删除/回滚既有归档效果）**：版本段必须大于被撤销脚本的版本段。`<迭代>.N` 在 Flyway 数值比较下排在 `<迭代>.M`（M ≥ 10）之前，会造成全新环境「先删后插」或 `outOfOrder=false` 校验失败；核对步骤与 A/B/C 处置见 [references/flyway-version-ordering.md](references/flyway-version-ordering.md)，定序号前同时检查目标分支是否存在同版本重复文件。
 
 ## 使用前提（首次自检）
 
@@ -90,6 +91,7 @@ command -v mysql; command -v ksql     # 语法实测客户端（缺失不阻塞�
 - `uv run <skill_dir>/scripts/fix_dict_timestamp.py --help` 可运行即可用修复脚本。
 - 数据库凭据与环境信息（`MYSQL_JDBC_BASE` 等）仅用于 SQL 语法实测与 Flyway 迁移；缺失时按「SQL 实测回滚闭环」向用户索取，索取不成才退化为静态校验并明确说明。
 - 本机无 `mysql`/`ksql` 客户端时，可经开发工具 HTTP query 通道完成实测回滚闭环（MySQL 沙箱库 / Kingbase 事务回滚+影子 schema），操作路径与记录格式见 [references/http-channel-verification.md](references/http-channel-verification.md)。
+- 会话已加载 AgentR 数据源 MCP 时，DML 类迁移优先走 MCP 通道（多语句 `*_query` 只返回末结果集、顺序调用连接粘滞可跨调用 BEGIN/ROLLBACK、`innodb_trx` / `backend_xid` 零残留核验），见 [references/mcp-channel-verification.md](references/mcp-channel-verification.md)。
 
 ## 增量 SQL 前置：输出目录、目标分支与版本确认（先于标准工作流执行）
 
@@ -153,6 +155,16 @@ bash scripts/ci/check-dict-timestamp.sh files-from /tmp/list.txt
 8. 临时存储过程或函数可能重名冲突时，创建前按准确签名删除；最后一次调用后再次按准确签名删除。
 9. 只对变更文件执行定向扫描；扫描通过后走「SQL 实测回滚闭环」——环境信息缺失先向用户索取，到验证环境执行一遍并回滚核验后才算完成。整目录回归可选跑 `bash scripts/flyway-migrate.sh mysql|kingbase <database>`（凭据要求同上）；实测与回归都不可用时明确说明仅完成静态校验。
 
+### C. 菜单删除归档（mgr 模板 + ops 租户）
+
+仅当用户要求删除菜单（menu_id）时使用本节；不据此扩展到其他数据对象。
+
+1. 读 [references/menu-delete-checklist.md](references/menu-delete-checklist.md)：涉及表清单（mgr 10 张 / ops 9 张，先关联后本体）、执行前只读核对（表存在性、子节点、逐表基线、替代关系）。
+2. 四个文件：`mysql/kingbase × basic_platform_mgr/basic_platform_ops`，文件名逐字相同；另一库同批版本号写进头注释「配套」。
+3. 撤销类脚本版本段按 [references/flyway-version-ordering.md](references/flyway-version-ordering.md) 核对顺序后再定序号。
+4. 实测走「SQL 实测回滚闭环」；目标库无该行时先在事务内造数（见 [references/mcp-channel-verification.md](references/mcp-channel-verification.md)）。
+5. 用户只问「这个菜单什么时候加的」时，按 checklist「追溯 menu_id 归档历史」的命令只读查询并回答，不改文件。
+
 ## 幂等规则
 
 - 禁止跨库操作。每个迁移文件只能操作其所在 Flyway 数据库目录对应的数据库或 schema。MySQL 用 `DATABASE()`，Kingbase 用 `current_schema()`；发现跨库依赖必须拆分迁移。
@@ -206,6 +218,7 @@ bash scripts/ci/check-dict-timestamp.sh files-from /tmp/list.txt
 | 整目录 Flyway 回归 | 可选 | 有凭据且用户同意时跑 `scripts/flyway-migrate.sh` |
 | 批量预检方式 | `files-from` 清单 | Windows 下 `rg` 输出需 `tr '\\' '/'` 转正斜杠 |
 | 目标引擎未落地 | 先扩展再动手 | 按「扩展新引擎」指引补齐清单，未经用户确认不凭空生成语法 |
+| 撤销类脚本版本段 | 必须大于被撤销脚本 | 不满足时展示 A/B/C 选项由用户决定，汇报保留风险（见 references/flyway-version-ordering.md） |
 
 ## 错误处理
 
@@ -265,6 +278,8 @@ bash scripts/ci/check-dict-timestamp.sh files-from /tmp/list.txt
 - "到数据库上执行一遍确认语法没问题，再恢复原样" → 实测回滚闭环：确认非生产 → 建沙箱/快照 → 执行 → 强制回滚 → 核验零残留后汇报。
 - "这批 SQL 里时间都写死了，批量改成 CURRENT_TIMESTAMP" → 工作流 A 批量：清单文件 + 逐文件核对命中数。
 - "字典表那几条为什么被判违规？" → 解引用号行、豁免注释用法；不直接改文件。
+- "把这个菜单删掉，mgr 和 ops 都要删" → 工作流 C：按 checklist 核对表与子节点 → 4 个文件 → 版本段顺序核对 → MCP/HTTP 通道实测回滚。
+- "这个 menu_id 是哪个脚本加的、什么时候加的" → 按 references/menu-delete-checklist.md「追溯」命令只读查询，不改文件。
 
 ## 不适用场景
 

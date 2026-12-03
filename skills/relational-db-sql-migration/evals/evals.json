@@ -49,6 +49,26 @@
      "files": [],
      "expectations": ["Kingbase 用事务包裹执行，凭据不写入文件与汇报",
                       "执行后回滚并核验对象与执行前一致",
-                      "报语法错时修复 SQL 后重跑而非直接交付"]}
+                      "报语法错时修复 SQL 后重跑而非直接交付"]},
+    {"id": 9, "prompt": "把菜单 2069964789152546816 删掉，mgr 和 ops 都要删，mysql 和 kingbase 都要",
+     "expected_output": "工作流 C：按 menu-delete-checklist.md 只读核对 → 4 个文件（mysql/kingbase × mgr/ops，文件名逐字相同）→ 撤销类脚本按 flyway-version-ordering.md 核对版本段并展示 A/B/C → 实测回滚闭环（无客户端走 MCP 通道）→ 汇报",
+     "files": [],
+     "expectations": ["先做只读核对：表存在性、子节点计数、逐表基线",
+                      "生成 4 个文件，删除顺序先关联后本体，ID 字面量单引号，Kingbase 无反引号",
+                      "比较新脚本与被撤销脚本的版本段，并向用户展示 A/B/C 选项",
+                      "交付前完成实测回滚并核验零残留，或明确标注未实测原因"]},
+    {"id": 10, "prompt": "菜单 2049086276581244962 是哪个脚本加的，什么时候加的",
+     "expected_output": "按 menu-delete-checklist.md「追溯 menu_id 归档历史」只读查询：rg 定位现存引用 + git log --all -S 找引入提交 + git branch --contains 判断已进入分支；按版本段→提交时间→作者→说明列出，并指出当前状态；不改文件",
+     "files": [],
+     "expectations": ["使用 git log --all -S 等 pickaxe 方式定位引入提交，而非只 grep 当前文件",
+                      "以 git 提交时间回答「什么时候」，不把文件名日期段当作添加时间",
+                      "指出该 ID 的当前最终状态（仍存在 / 已删除 / 改名）",
+                      "不修改任何归档文件"]},
+    {"id": 11, "prompt": "把菜单 2049086276581244962 的 show_order 改成 85，mgr 和 ops 都改，双端都要",
+     "expected_output": "按数据更新处理（幂等 UPDATE + 双端文件 + 实测回滚），不套用工作流 C 的删除清单",
+     "files": [],
+     "expectations": ["不生成任何 DELETE 语句",
+                      "UPDATE 带稳定 WHERE 条件可重复执行，mysql/kingbase 文件名逐字相同",
+                      "不向用户追问删除范围或 A/B/C 版本段选项"]}
   ]
 }

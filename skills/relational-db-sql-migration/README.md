@@ -13,6 +13,9 @@ SKILL.md                                    # 主流程（先读，含扩展新�
 references/functions.md                     # 幂等辅助函数模板（按引擎分节）
 references/kingbase-compatibility.md        # MySQL → Kingbase 兼容转换清单（已落地）
 references/dict-timestamp-precheck.md       # 字典表时间字段：预检/修复/验证手册
+references/mcp-channel-verification.md       # 无本地客户端时的 MCP 通道实测回滚（多语句/粘滞连接/零残留）
+references/flyway-version-ordering.md        # 撤销类脚本的 Flyway 版本段顺序核对与处置
+references/menu-delete-checklist.md          # 菜单删除归档清单（mgr/ops 表清单、只读核对、ID 追溯）
 scripts/fix_dict_timestamp.py               # 字典表固定时间字面量定位修复（Python 3.9+ 标准库，引擎无关）
 tests/test_fix_dict_timestamp.py            # 脚本单测（uv run tests/test_fix_dict_timestamp.py）
 evals/evals.json                            # 端到端触发用例
