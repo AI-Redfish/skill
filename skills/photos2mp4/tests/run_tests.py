@@ -434,6 +434,30 @@ def t_output_location_defaults():
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def t_tmp_dirs():
+    """规则 11：探针/自检临时目录落在默认产物根下 tmp/，不落系统 TEMP（PHOTOS2MP4_OUT_DIR 同样生效）。"""
+    tmp = tempfile.mkdtemp(prefix="p2m_", dir=os.environ.get("_P2M_TMPROOT") or None)
+    try:
+        out_root = os.path.join(tmp, "out")
+        code = (
+            "import os, sys, tempfile; sys.path.insert(0, %r); import pptx_video_builder as m; "
+            "r = m.default_tmp_root(); d = tempfile.mkdtemp(prefix='pptx_probe_', dir=r); "
+            "print(os.path.abspath(r)); print(os.path.abspath(d))" % SKILL_ROOT
+        )
+        p = subprocess.run([PY, "-c", code], capture_output=True, timeout=120, cwd=tmp,
+                           env={**os.environ, "PHOTOS2MP4_OUT_DIR": out_root})
+        check(p.returncode == 0, p.stderr.decode("utf-8", "replace")[-800:])
+        lines = p.stdout.decode("utf-8", "replace").strip().splitlines()
+        root = os.path.normcase(os.path.abspath(lines[-2]))
+        work = os.path.normcase(os.path.abspath(lines[-1]))
+        check(root == os.path.normcase(os.path.join(out_root, "tmp")), f"tmp 根 {root} 不在产物根下")
+        check(work.startswith(root + os.sep), f"探针目录 {work} 不在 {root} 下")
+        return f"tmp 根 = {root}"
+    finally:
+        if not KEEP:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 def t_output_repo_guard():
     """产物禁止写入本 skill 所在仓库；PHOTOS2MP4_ALLOW_REPO_OUTPUT=1 可放行。"""
     tmp = tempfile.mkdtemp(prefix="p2m_", dir=os.environ.get("_P2M_TMPROOT") or None)
@@ -452,6 +476,29 @@ def t_output_repo_guard():
     finally:
         if os.path.exists(inside):
             os.remove(inside)
+        if not KEEP:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def t_repo_guard_out_exemption():
+    """仓库守卫放行任一层级的 .agents/out/（已被 .gitignore 忽略，不污染工作区）。"""
+    tmp = tempfile.mkdtemp(prefix="p2m_", dir=os.environ.get("_P2M_TMPROOT") or None)
+    repo_root = SKILL_ROOT
+    while not os.path.exists(os.path.join(repo_root, ".git")) and os.path.dirname(repo_root) != repo_root:
+        repo_root = os.path.dirname(repo_root)
+    targets = [os.path.join(SKILL_ROOT, ".agents", "out", time.strftime("%Y%m%d"), "photos2mp4", "guard_probe_skill.pptx"),
+               os.path.join(repo_root, ".agents", "out", time.strftime("%Y%m%d"), "photos2mp4", "guard_probe_repo.pptx")]
+    try:
+        img_dir, _ = make_env(tmp)
+        for target in targets:
+            code, _, err = run(["build", "--images", img_dir, "--output", target])
+            check(code == 0, f"写入 {target} 应放行，实际退出码 {code}\n{err[-600:]}")
+            check(os.path.isfile(target), "放行后未生成文件")
+        return f"放行 {len(targets)} 处 .agents/out/ 路径"
+    finally:
+        for target in targets:
+            if os.path.isfile(target):
+                os.remove(target)
         if not KEEP:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -588,7 +635,9 @@ def main():
         ("auto-fit-music", t_auto_fit_music),
         ("error-cases", t_error_cases),
         ("output-location-defaults", t_output_location_defaults),
+        ("tmp-dirs", t_tmp_dirs),
         ("output-repo-guard", t_output_repo_guard),
+        ("repo-guard-out-exemption", t_repo_guard_out_exemption),
         ("set-transitions", t_set_transitions),
         ("list-transitions-noverify", t_list_transitions_noverify),
         ("perf-100-images", t_perf_many_images),

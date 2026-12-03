@@ -281,6 +281,14 @@ def default_output_root():
                         time.strftime("%Y%m%d"), "photos2mp4")
 
 
+def default_tmp_root():
+    """探针/自检临时目录的父目录（规则 11）：<默认产物根>/tmp/，随 PHOTOS2MP4_OUT_DIR
+    一起重定向；不落系统 TEMP。目录不存在时创建。"""
+    root = os.path.join(default_output_root(), "tmp")
+    os.makedirs(root, exist_ok=True)
+    return root
+
+
 def default_output_path(ext, prefix="photos"):
     """在默认产物目录下生成带时间戳的文件名（并确保目录存在）。"""
     root = default_output_root()
@@ -307,13 +315,21 @@ def _is_under(path, root):
     return a == b or a.startswith(b + os.sep)
 
 
+def _in_gitignored_out(path, root):
+    """路径落在仓库内任一层级的 .agents/out/ 下（仓库 .gitignore 已忽略，不污染工作区）。"""
+    rel = os.path.relpath(os.path.abspath(path), os.path.abspath(root))
+    parts = os.path.normcase(rel).split(os.sep)
+    return any(parts[i:i + 2] == [".agents", "out"] for i in range(len(parts) - 1))
+
+
 def guard_output_path(path, what="产物"):
     """禁止把生成产物写进本 skill 所在 git 仓库（防止污染 git 工作区）。
+    例外：仓库内的 .agents/out/ 已被 .gitignore 忽略，不污染工作区，放行（规则 11 的临时目录可能落在这里）。
     需要显式放行时设置环境变量 PHOTOS2MP4_ALLOW_REPO_OUTPUT=1。"""
     if os.environ.get("PHOTOS2MP4_ALLOW_REPO_OUTPUT") == "1":
         return path
     root = _skill_repo_root()
-    if _is_under(path, root):
+    if _is_under(path, root) and not _in_gitignored_out(path, root):
         raise SkillError(
             f"拒绝把{what}写入本 skill 所在仓库目录，以免污染 git 工作区：{path}\n"
             f"请输出到仓库之外（默认目录：{default_output_root()}）；"
@@ -936,7 +952,7 @@ def verify_transitions(workdir=None):
     整体探针打不开时（个别效果触发 PowerPoint 的硬校验失败），自动降级为
     逐个效果单独探测，确保任何版本 PowerPoint 都能得出完整支持矩阵。
     """
-    workdir = workdir or tempfile.mkdtemp(prefix="pptx_probe_")
+    workdir = workdir or tempfile.mkdtemp(prefix="pptx_probe_", dir=default_tmp_root())
     os.makedirs(workdir, exist_ok=True)
     entries = [(tier, key) for tier, catalog in _catalogs() for key in catalog]
     probe_png = os.path.join(workdir, "probe.png")
@@ -1648,7 +1664,7 @@ def _run_tests(tmp):
 
 
 def cmd_selftest(args):
-    tmp = tempfile.mkdtemp(prefix="pptx_builder_selftest_")
+    tmp = tempfile.mkdtemp(prefix="pptx_builder_selftest_", dir=default_tmp_root())
     log(f"[信息] 自检目录: {tmp}")
     log("[信息] 开始离线自检（不依赖 PowerPoint）...")
     failures = _run_tests(tmp)

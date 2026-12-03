@@ -100,6 +100,15 @@ def legacy_config_path(project):
     return root(project) / "routes.json"
 
 
+def tmp_root(project):
+    """临时文件目录（规则 11）：<项目>/.agents/out/YYYYMMDD/zentao-bugfix/tmp/，不落系统 TEMP。
+    非 git 托管（.agents/out/ 已在 REQUIRED_IGNORES），参与 15 天清理；目录不存在时创建。"""
+    p = (Path(project).resolve() / ".agents" / "out" / datetime.now().strftime("%Y%m%d")
+         / SKILL_DIR_NAME / "tmp")
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def legacy_hint(project):
     """旧 routes.json 存在时返回提示（不读取其内容）；不存在返回 None。"""
     p = legacy_config_path(project)
@@ -703,7 +712,7 @@ def _push_and_create_pr(p, cfg, remote, branch, pr_base, pr_title, body, draft, 
     """推送分支并创建 PR；--dry-run 只打印将执行的命令，不提交、不推送、不创建。
     inplace / worktree 单 Bug 与批量组 PR 共用；永不 force push。"""
     if dry_run:
-        fd, body_path = tempfile.mkstemp(suffix=".md")
+        fd, body_path = tempfile.mkstemp(suffix=".md", dir=tmp_root(p))
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(body)
@@ -719,7 +728,7 @@ def _push_and_create_pr(p, cfg, remote, branch, pr_base, pr_title, body, draft, 
         raise RouteError("推送 %s %s 失败：%s；远端可能有新提交——不要 force push，"
                          "先人工同步分支再重试 create-pr" % (remote, branch, str(exc)[:300]))
 
-    fd, body_path = tempfile.mkstemp(suffix=".md")
+    fd, body_path = tempfile.mkstemp(suffix=".md", dir=tmp_root(p))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(body)

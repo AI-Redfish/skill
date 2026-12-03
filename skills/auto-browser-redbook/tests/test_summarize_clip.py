@@ -22,9 +22,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import summarize_clip as sc  # noqa: E402
+import _common as c  # noqa: E402
 
 FFMPEG = shutil.which("ffmpeg")
 UNICODE_DIR = "30多万人围观的厨房光轴置物架❗后续来啦✨-03"
@@ -757,6 +759,41 @@ class VerifyTest(unittest.TestCase):
         with self.assertRaises(sc.SummaryError) as ctx:
             sc.verify(self.dir)
         self.assertEqual(ctx.exception.code, "summary-missing")
+
+
+class WorkDirLocationTest(unittest.TestCase):
+    """规则 11：默认临时目录落在运行时工作空间 .agents/out/YYYYMMDD/auto-browser-redbook/tmp/，不放系统 TEMP。"""
+
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.root = Path(self.td.name)
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def test_default_work_parent_is_under_workspace_out_dir(self):
+        # When
+        parent = sc.default_work_parent(self.root)
+        # Then
+        expected = self.root / ".agents" / "out" / c.local_date_str() / "auto-browser-redbook" / "tmp"
+        self.assertEqual(parent, expected)
+        self.assertTrue(parent.is_dir(), "父目录已创建")
+
+    def test_prepare_without_work_dir_stays_in_the_workspace(self):
+        # Given
+        entry = self.root / "clips" / "entry"
+        entry.mkdir(parents=True)
+        write_note(entry, note_type="normal")
+        cwd = os.getcwd()
+        try:
+            os.chdir(self.root)
+            with mock.patch("summarize_clip.tempfile.mkdtemp", wraps=tempfile.mkdtemp) as mkdtemp:
+                res = sc.prepare(entry)
+        finally:
+            os.chdir(cwd)
+        # Then
+        self.assertTrue(mkdtemp.call_args.kwargs.get("dir"), "mkdtemp 必须带 dir=，不得落系统 TEMP")
+        self.assertTrue(Path(res["work_dir"]).is_relative_to(self.root / ".agents" / "out"), res["work_dir"])
 
 
 if __name__ == "__main__":

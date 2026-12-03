@@ -203,6 +203,14 @@ class RunPiTextTests(StubPiCase):
         self.assertFalse(Path(record["cwd"]).exists(), "temporary project was not removed")
         self.assertIn("elapsed_seconds", info)
 
+    def test_temporary_project_lives_under_the_workdir_out_dir(self):
+        with tempfile.TemporaryDirectory() as td, self.run_stub(STUB_PI_TEXT="<answer>hi</answer>"):
+            pi_cli.run_pi_text(prompt="ping", model="stub/model", timeout=60, workdir=Path(td))
+        record = stub_record(self.env)
+        tmp_root = Path(td) / ".agents" / "out" / time.strftime("%Y%m%d") / "skill-creator-plus" / "tmp"
+        self.assertTrue(Path(record["cwd"]).is_relative_to(tmp_root), record["cwd"])
+        self.assertFalse(Path(record["cwd"]).exists(), "temporary project was not removed")
+
     def test_wraps_failures_as_runtime_error(self):
         with self.run_stub(STUB_PI_MODE="error", STUB_PI_TEXT="403 INSUFFICIENT_BALANCE"):
             with self.assertRaises(RuntimeError) as context:

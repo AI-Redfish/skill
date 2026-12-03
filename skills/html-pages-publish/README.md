@@ -29,7 +29,7 @@ AgentR 重启后链接不变；设置页开启"允许 IP 访问"后局域网设�
 ### 方式二：发布到 git 仓库（公网出口）
 
 ```bash
-# 1) 首次初始化（生成 scripts/config.json 并克隆部署仓库）
+# 1) 首次初始化（生成 <运行时工作空间>/.agents/runtime/.config/html-pages-publish/config.json 并克隆部署仓库）
 python scripts/publish.py --init --repo-url https://gitcode.com/<owner>/<repo>.git \
     --provider gitcode --branch master --clone-dir D:/pages-repo
 
@@ -51,7 +51,7 @@ python scripts/publish.py --page my-page --src workspace/my-page --update-index
 情况下端到端验证 skill 协议：
 
 ```bash
-python tests/mock_agentr.py 18319 D:/tmp/pages-store &
+python tests/mock_agentr.py 18319 <运行时工作空间>/.agents/out/YYYYMMDD/html-pages-publish/pages-store &
 python scripts/publish.py --init --provider agentr-pages --gateway-base http://127.0.0.1:18319
 ```
 

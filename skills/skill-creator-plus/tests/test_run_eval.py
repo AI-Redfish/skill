@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
@@ -184,6 +185,42 @@ class RunSingleQueryStubTests(StubPiCase):
     def test_timeout_after_working_is_a_valid_non_trigger(self):
         outcome = self.run_query(timeout=5, STUB_PI_MODE="hang", STUB_PI_SLEEP="60")
         self.assertEqual((outcome.triggered, outcome.error, outcome.worked_until_timeout), (False, None, True))
+
+
+class SandboxRootTests(StubPiCase):
+    """Sandbox root follows rule 10: env override, else <workdir>/.agents/out/YYYYMMDD/skill-creator-plus/eval-sandboxes; never TEMP."""
+
+    def test_env_override_wins_over_workdir(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ, {mod.SANDBOX_ROOT_ENV: root}):
+            self.assertEqual(Path(mod._sandbox_root(self.tmp / "nowhere")), Path(root))
+
+    def test_defaults_to_dated_out_dir_under_workdir(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop(mod.SANDBOX_ROOT_ENV, None)
+            root = Path(mod._sandbox_root(self.tmp))
+        expected = self.tmp / ".agents" / "out" / time.strftime("%Y%m%d") / "skill-creator-plus" / "eval-sandboxes"
+        self.assertEqual(root, expected)
+        self.assertTrue(root.is_dir(), "root is created eagerly")
+
+    def test_unwritable_workdir_is_a_runtime_error(self):
+        blocker = self.tmp / "file-not-dir"
+        blocker.write_text("", encoding="utf-8")
+        with mock.patch.dict(os.environ):
+            os.environ.pop(mod.SANDBOX_ROOT_ENV, None)
+            with self.assertRaises(RuntimeError):
+                mod._sandbox_root(blocker)
+
+    def test_single_query_stays_inside_the_resolved_root(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop(mod.SANDBOX_ROOT_ENV, None)
+            root = Path(mod._sandbox_root(self.tmp))
+        with self.run_stub(STUB_PI_TEXT="no"):
+            outcome = mod.run_single_query("make me a skill", "demo", "Use for demos.", 60, str(self.tmp), "stub/model", None,
+                                           sandbox_root=str(root))
+        self.assertIsNone(outcome.error)
+        record = stub_record(self.env)
+        self.assertTrue(Path(record["cwd"]).is_relative_to(root), record["cwd"])
+        self.assertEqual(sorted(os.listdir(root)), [], "nothing left under the root afterwards")
 
 
 class SandboxBinTests(unittest.TestCase):

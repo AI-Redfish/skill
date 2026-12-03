@@ -37,6 +37,9 @@ import threading
 import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
+
+from scripts.utils import dated_out_dir
 
 # Present in every non-interactive call: ephemeral session, no MCP servers.
 BASE_FLAGS: tuple[str, ...] = ("--no-session", "--no-mcp", "--mode", "json", "--print")
@@ -341,15 +344,20 @@ def run_pi(
     return result
 
 
-def run_pi_text(*, prompt: str, model: str | None = None, flags: Sequence[str] = (), timeout: float = 600) -> tuple[str, dict]:
+def run_pi_text(*, prompt: str, model: str | None = None, flags: Sequence[str] = (), timeout: float = 600,
+                workdir: Path | None = None) -> tuple[str, dict]:
     """Run a pure text completion in an isolated temporary project.
+
+    The throwaway project lives under ``<workdir>/.agents/out/YYYYMMDD/skill-creator-plus/tmp/``
+    (rule 11; ``workdir`` defaults to the current directory) and is removed afterwards, never in the system TEMP.
 
     Returns ``(text, info)`` where ``info`` holds ``elapsed_seconds`` and, when
     Pi reported them, ``response_model``, ``stop_reason`` and ``usage`` for
     logging. Raises ``RuntimeError`` on any failure so callers cannot continue
     with a missing answer.
     """
-    workdir = tempfile.mkdtemp(prefix="skill-creator-pi-")
+    base = Path(workdir).expanduser() if workdir else Path.cwd()
+    workdir = tempfile.mkdtemp(prefix="skill-creator-pi-", dir=dated_out_dir(base, "skill-creator-plus", "tmp"))
     result: PiResult | None = None
     try:
         result = run_pi(prompt=prompt, cwd=workdir, model=model, flags=(*flags, *ISOLATION_FLAGS), timeout=timeout)

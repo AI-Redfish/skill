@@ -1,6 +1,7 @@
 """Shared utilities for skill-creator scripts."""
 
 import json
+from datetime import date
 from pathlib import Path
 
 
@@ -111,6 +112,19 @@ def _split_lines(content: str) -> tuple[list[str], str]:
     """Split on the file's own newline style so text can be rebuilt unchanged."""
     newline = "\r\n" if "\r\n" in content else "\n"
     return content.split(newline), newline
+
+
+def dated_out_dir(workdir: Path, *parts: str) -> Path:
+    """Return (and create) ``<workdir>/.agents/out/YYYYMMDD/<parts...>`` — the non-hosted output root (rules 3, 6, 10-12).
+
+    Raises ``OSError`` when the directory cannot be created; callers decide whether that is fatal.
+    """
+    # absolute(), not resolve(): keep the caller's spelling (Windows 8.3 names, symlinks) so returned paths compare equal.
+    root = Path(workdir).expanduser().absolute() / ".agents" / "out" / date.today().strftime("%Y%m%d")
+    for part in parts:
+        root = root / part
+    root.mkdir(parents=True, exist_ok=True)
+    return root
 
 
 def configure_stdio() -> None:

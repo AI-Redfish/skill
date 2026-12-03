@@ -13,7 +13,7 @@
 - 现象：`clarify-pass` 等子命令报 `error: the following arguments are required: --workspace`。
 - 原因：`--workspace` 是每个子命令的必填参数，`gate.py init` 时传过不代表后续记住。
 - 处理：每次调用都带全
-  `--workspace <workdir>/<skill-name>-workspace`（状态文件 `gate-state.json` 所在目录）。
+  `--workspace <workdir>/.agents/out/YYYYMMDD/<skill-name>-workspace`（状态文件 `gate-state.json` 所在目录）。
 
 ## 2. `-m scripts.xxx` 报 `No module named scripts`（2.0.0 起脚本内置）
 
@@ -96,7 +96,7 @@
 - **`unittest.TestCase` 子类不要定义 `run()`**：会覆盖 `TestCase.run`；Python 3.12 的 `__call__` 动态分派到它，
   测试**空跑通过**（断言根本没执行）。辅助方法换个名字（如 `eval_with`）。
 - **测试里的睡眠值不要等于超时值**：父进程超时与子进程醒来存在竞争，结果时对时错；拉开差距（如超时 5s、睡 60s）。
-- **被中止的后台队列不会执行 finally**：沙箱/临时目录残留在系统 TEMP。清理时**绝不要用全局通配**：
+- **被中止的后台队列不会执行 finally**：沙箱/临时目录残留在沙箱根目录（旧版落在系统 TEMP）。清理时**绝不要用全局通配**：
   2026-12-01 一次 `rm -rf $TEMP/skill-creator-eval-*` 扫到了另一个正在运行的评估的两个在途沙箱（替身目录被删、skill 目录半删）。
-  正确做法：给评估设专用沙箱根目录（环境变量 `SKILL_EVAL_SANDBOX_ROOT=<运行时工作空间>/.agents/runtime/eval-sandboxes/`），
+  正确做法：评估沙箱默认在 `<运行时工作空间>/.agents/out/YYYYMMDD/skill-creator-plus/eval-sandboxes/`（`run_eval.py --workdir` 指定工作空间；`SKILL_EVAL_SANDBOX_ROOT` 可覆盖；不退回系统 TEMP），
   清理只针对该根目录，且先确认没有评估在跑。

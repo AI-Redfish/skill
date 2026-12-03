@@ -449,6 +449,16 @@ def _audio_summary(media: dict) -> dict:
             "hint": "音频未转写时用 --unread \"audio：原因\" 显式标注；有转写 txt 时 write --transcript 传入"}
 
 
+def default_work_parent(workspace: str | Path | None = None) -> Path:
+    """临时目录父目录（规则 11）：<运行时工作空间>/.agents/out/YYYYMMDD/auto-browser-redbook/tmp/。
+
+    运行时工作空间默认取当前目录，与 redbook_clip.py 的 --out 默认根一致；不放系统 TEMP。"""
+    base = Path(workspace).expanduser().absolute() if workspace else Path.cwd()
+    parent = base / ".agents" / "out" / c.local_date_str() / "auto-browser-redbook" / "tmp"
+    parent.mkdir(parents=True, exist_ok=True)
+    return parent
+
+
 def prepare(dir_path: Path, frames: int | None = None, frame_width: int = DEFAULT_FRAME_WIDTH,
             work_dir: str | Path | None = None, ffmpeg: str | None = None, interval: float | None = None,
             max_frames: int = DEFAULT_MAX_FRAMES, min_frames: int = DEFAULT_MIN_FRAMES) -> dict:
@@ -469,7 +479,7 @@ def prepare(dir_path: Path, frames: int | None = None, frame_width: int = DEFAUL
         work = Path(work_dir)
         work.mkdir(parents=True, exist_ok=True)
     else:
-        work = Path(tempfile.mkdtemp(prefix="redbook-summary-"))
+        work = Path(tempfile.mkdtemp(prefix="redbook-summary-", dir=default_work_parent()))
 
     note_text = note_path.read_text(encoding="utf-8", errors="replace")
     fm = parse_front_matter(note_text)

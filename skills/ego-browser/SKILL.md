@@ -21,8 +21,8 @@ says to.
 
 The guide ends with a line starting `[ego-browser:skill] end of guide`. If that
 line is missing, the output was truncated: save it to a file and read the file
-in parts, for example `ego-browser skill > "$TMPDIR/ego-browser-skill.md"`, or
-`ego-browser skill > "$env:TEMP\ego-browser-skill.md"` in PowerShell.
+in parts, for example `ego-browser skill > .agents/out/<当天日期>/ego-browser/ego-browser-skill.md`
+(run from the runtime workspace; create the directory first). Never write to the system temp directory.
 
 ## References
 

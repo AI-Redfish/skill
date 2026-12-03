@@ -30,7 +30,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from scripts import pi_cli
-from scripts.utils import configure_stdio, parse_frontmatter, parse_skill_md, replace_frontmatter_description
+from scripts.utils import configure_stdio, dated_out_dir, parse_frontmatter, parse_skill_md, replace_frontmatter_description
 
 #: Pi only loads project-local skills for a project it trusts (``--approve``).
 EVAL_FLAGS = ("--approve",)
@@ -151,12 +151,22 @@ def stage_sandbox_bin(directory: Path) -> Path:
     return directory
 
 
-def _sandbox_root() -> str | None:
+def _sandbox_root(workdir: Path | None = None) -> str:
+    """Sandbox root (rule 10): ``SKILL_EVAL_SANDBOX_ROOT`` wins, else
+    ``<workdir>/.agents/out/YYYYMMDD/skill-creator-plus/eval-sandboxes``.
+
+    Never falls back to the system TEMP: an unusable location is a ``RuntimeError``.
+    """
     root = os.environ.get(SANDBOX_ROOT_ENV, "").strip()
-    if not root:
-        return None
-    Path(root).mkdir(parents=True, exist_ok=True)
-    return root
+    try:
+        if root:
+            Path(root).mkdir(parents=True, exist_ok=True)
+            return root
+        return str(dated_out_dir(Path(workdir) if workdir else Path.cwd(), "skill-creator-plus", "eval-sandboxes"))
+    except OSError as exc:
+        raise RuntimeError(
+            f"Cannot create the eval sandbox root ({exc}); set {SANDBOX_ROOT_ENV} or --workdir to a writable workspace"
+        ) from exc
 
 
 def run_single_query(
@@ -167,9 +177,10 @@ def run_single_query(
     project_root: str,
     model: str | None = None,
     skill_source=None,
+    sandbox_root: str | None = None,
 ) -> QueryOutcome:
     """Run a query against the staged skill in a disposable project and detect a real skill read."""
-    workdir = Path(tempfile.mkdtemp(prefix="skill-creator-eval-", dir=_sandbox_root()))
+    workdir = Path(tempfile.mkdtemp(prefix="skill-creator-eval-", dir=sandbox_root or _sandbox_root()))
     sandbox_bin = workdir.parent / (workdir.name + ".bin")
     try:
         skill_dir = workdir / ".agents" / "skills" / skill_name
@@ -253,6 +264,7 @@ def run_eval(
     worker=None,
     checkpoint: Path | None = None,
     resume: bool = False,
+    sandbox_root: str | None = None,
 ) -> dict:
     """Run the full eval set and return results.
 
@@ -289,9 +301,11 @@ def run_eval(
         )
         with executor as pool:
             future_to_query = {}
+            # A test-injected worker keeps its positional contract; only the real worker learns the sandbox root.
+            extra = {} if worker is not None else {"sandbox_root": sandbox_root}
             for query in remaining:
                 future = pool.submit(
-                    call, query, skill_name, description, timeout, str(project_root), model, skill_source,
+                    call, query, skill_name, description, timeout, str(project_root), model, skill_source, **extra,
                 )
                 future_to_query[future] = query
             for future in as_completed(future_to_query):
@@ -377,6 +391,7 @@ def main():
     parser.add_argument("--resume", action="store_true",
                         help="with --checkpoint: count the runs already saved towards --runs-per-query and run only the rest")
     parser.add_argument("--verbose", action="store_true", help="Print progress to stderr")
+    parser.add_argument("--workdir", default=".", help="Runtime workspace whose .agents/out/YYYYMMDD/ holds the eval sandboxes (default: current directory)")
     args = parser.parse_args()
     configure_stdio()
 
@@ -390,10 +405,16 @@ def main():
     name, original_description, _ = parse_skill_md(skill_path)
     description = args.description or original_description
 
+    try:
+        sandbox_root = _sandbox_root(Path(args.workdir))
+    except RuntimeError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+
     if args.verbose:
         print(f"Evaluating: {description}", file=sys.stderr)
         print(f"Blocked in the sandbox (fail-fast stand-ins first on PATH): {', '.join(SANDBOX_BLOCKED_COMMANDS)}", file=sys.stderr)
-        print(f"Sandboxes under: {_sandbox_root() or tempfile.gettempdir()} (set {SANDBOX_ROOT_ENV} to keep them apart from other sessions'", file=sys.stderr)
+        print(f"Sandboxes under: {sandbox_root} (set {SANDBOX_ROOT_ENV} to override; never the system TEMP)", file=sys.stderr)
 
     output = run_eval(
         eval_set=eval_set,
@@ -408,6 +429,7 @@ def main():
         skill_source=skill_path,
         checkpoint=Path(args.checkpoint) if args.checkpoint else None,
         resume=args.resume,
+        sandbox_root=sandbox_root,
     )
 
     if args.verbose:

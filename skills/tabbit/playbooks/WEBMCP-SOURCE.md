@@ -158,8 +158,8 @@ was added). Reproduce with the exact source checkout and the Node binary under
 `out/Develop/.../Resources/TabbitDance/node`:
 
 ```sh
-npm install --prefix /tmp/webmcp-fixtures --no-audit --no-fund jsdom@26.1.0
-WEBMCP_JSDOM_ROOT=/tmp/webmcp-fixtures/node_modules/jsdom \
+npm install --prefix <运行时工作空间>/.agents/out/YYYYMMDD/tabbit/webmcp-fixtures --no-audit --no-fund jsdom@26.1.0
+WEBMCP_JSDOM_ROOT=<运行时工作空间>/.agents/out/YYYYMMDD/tabbit/webmcp-fixtures/node_modules/jsdom \
 WEBMCP_SOURCE_ROOT=/absolute/path/to/tabbit-webmcp \
 "$develop_node" --test tab/tools/tabbit_playwright/test/webmcp-dom-fixtures.mjs
 ```

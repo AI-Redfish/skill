@@ -18,7 +18,7 @@ headed 运行 + 拟人化操作。**
 
 ```bash
 # 1. 启动本机真实 Chrome：专用 profile + 调试端口（browser_session.py 已封装）
-chrome.exe --remote-debugging-port=9333 --user-data-dir=<skill_dir>/profiles/chrome \
+chrome.exe --remote-debugging-port=9333 --user-data-dir=<运行时工作空间>/.agents/runtime/profiles/auto-browser-invoice/chrome \
   --no-first-run --no-default-browser-check
 # 2. Playwright 附着，复用默认上下文（拿到全部真实 Cookie）
 browser = p.chromium.connect_over_cdp("http://127.0.0.1:9333")

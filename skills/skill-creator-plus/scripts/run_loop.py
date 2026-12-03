@@ -10,7 +10,6 @@ import argparse
 import json
 import random
 import sys
-import tempfile
 import time
 import webbrowser
 from pathlib import Path
@@ -18,7 +17,7 @@ from pathlib import Path
 from scripts.generate_report import generate_html
 from scripts.improve_description import improve_description
 from scripts.run_eval import find_project_root, run_eval
-from scripts.utils import configure_stdio, parse_skill_md
+from scripts.utils import configure_stdio, dated_out_dir, parse_skill_md
 
 
 def split_eval_set(eval_set: list[dict], holdout: float, seed: int = 42) -> tuple[list[dict], list[dict]]:
@@ -217,6 +216,7 @@ def run_loop(
             model=model,
             log_dir=log_dir,
             iteration=iteration,
+            workdir=Path(args.workdir),
             timeout=improve_timeout,
         )
         improve_elapsed = time.time() - t0
@@ -254,6 +254,11 @@ def run_loop(
     }
 
 
+def default_report_path(workdir: Path, skill_name: str, timestamp: str) -> Path:
+    """Live report location (rule 12): ``<workdir>/.agents/out/YYYYMMDD/<skill-name>-workspace/reports/``."""
+    return dated_out_dir(workdir, f"{skill_name}-workspace", "reports") / f"skill_description_report_{skill_name}_{timestamp}.html"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run eval + improve loop")
     parser.add_argument("--eval-set", required=True, help="Path to eval set JSON file")
@@ -274,6 +279,7 @@ def main():
     parser.add_argument("--report", default="auto", help="Generate HTML report at this path (default: 'auto' for temp file, 'none' to disable)")
     parser.add_argument("--no-browser", action="store_true", help="Write the report without opening a browser (headless/agent runs)")
     parser.add_argument("--results-dir", default=None, help="Save all outputs (results.json, report.html, log.txt) to a timestamped subdirectory here")
+    parser.add_argument("--workdir", default=".", help="Runtime workspace whose .agents/out/YYYYMMDD/ holds the live report (default: current directory)")
     args = parser.parse_args()
     configure_stdio()
 
@@ -290,7 +296,7 @@ def main():
     if args.report != "none":
         if args.report == "auto":
             timestamp = time.strftime("%Y%m%d_%H%M%S")
-            live_report_path = Path(tempfile.gettempdir()) / f"skill_description_report_{skill_path.name}_{timestamp}.html"
+            live_report_path = default_report_path(Path(args.workdir), skill_path.name, timestamp)
         else:
             live_report_path = Path(args.report)
         # Open the report immediately so the user can watch

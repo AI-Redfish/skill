@@ -35,7 +35,7 @@ python scripts/attendance_period_hours.py --org <组织名> --start YYYY-MM-DD -
 | 目的 | 命令 |
 |---|---|
 | 已登录组织列表 | `dws profile list --format json` |
-| 设备码登录新组织 | 后台执行 `nohup dws auth login --device --format json > /tmp/dws_login.log 2>&1 &`，把授权链接与 user_code 原样发给用户 |
+| 设备码登录新组织 | 后台执行 `nohup dws auth login --device --format json > .agents/out/$(date +%Y%m%d)/auto-windows-dingding/dws_login.log 2>&1 &`（目录不存在先 `mkdir -p`；不写系统 /tmp），把授权链接与 user_code 原样发给用户 |
 | 排班（工作日/班次） | `dws --profile <sel> attendance schedule get --users <userId> --start D --end D` |
 | 打卡流水 | `dws --profile <sel> attendance +check-record --users <userId> --start D --end D+1` |
 | 审批（请假/加班/出差/补卡） | `dws --profile <sel> attendance +list-approve --users <userId> --types overtime,trip,leave,patch --start D --end D+1` |

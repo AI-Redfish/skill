@@ -41,8 +41,8 @@ bash scripts/ci/check-dict-timestamp.sh --self-test      # 内置用例自检
 导致"检查通过"的假阳性。必须转换为正斜杠后走 `files-from`：
 
 ```bash
-rg --files -g '*.sql' | tr '\\' '/' > /tmp/list.txt
-bash scripts/ci/check-dict-timestamp.sh files-from /tmp/list.txt
+rg --files -g '*.sql' | tr '\\' '/' > .agents/out/$(date +%Y%m%d)/relational-db-sql-migration/list.txt   # 目录不存在先 mkdir -p
+bash scripts/ci/check-dict-timestamp.sh files-from .agents/out/$(date +%Y%m%d)/relational-db-sql-migration/list.txt
 ```
 
 MSYS 的 `/tmp` 与 Node/部分工具解析的 `/tmp` 不一致；跨工具交换文件时使用

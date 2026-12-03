@@ -19,13 +19,13 @@ from scripts.utils import configure_stdio, parse_skill_md
 DESCRIPTION_LIMIT = 1024
 
 
-def _call_pi(prompt: str, model: str | None, timeout: int = 600) -> tuple[str, dict]:
+def _call_pi(prompt: str, model: str | None, timeout: int = 600, workdir: Path | None = None) -> tuple[str, dict]:
     """Run one text completion in an isolated temporary project; return ``(text, info)``.
 
     Raises ``RuntimeError`` when Pi cannot start or the model turn fails, so a
     broken run never degrades into an empty or garbage description.
     """
-    return pi_cli.run_pi_text(prompt=prompt, model=model, timeout=timeout)
+    return pi_cli.run_pi_text(prompt=prompt, model=model, timeout=timeout, workdir=workdir)
 
 
 def parse_description(text: str) -> str:
@@ -54,6 +54,7 @@ def improve_description(
     log_dir: Path | None = None,
     iteration: int | None = None,
     timeout: int = 600,
+    workdir: Path | None = None,
 ) -> str:
     """Call the configured Pi model to improve the description based on eval results."""
     failed_triggers = [
@@ -138,7 +139,7 @@ I'd encourage you to be creative and mix up the style in different iterations si
 
 Please respond with only the new description text in <new_description> tags, nothing else."""
 
-    text, call_info = _call_pi(prompt, model, timeout)
+    text, call_info = _call_pi(prompt, model, timeout, workdir)
     description = parse_description(text)
 
     transcript: dict = {
@@ -169,7 +170,7 @@ Please respond with only the new description text in <new_description> tags, not
             f"important trigger words and intent coverage. Respond with only "
             f"the new description in <new_description> tags."
         )
-        shorten_text, rewrite_info = _call_pi(shorten_prompt, model, timeout)
+        shorten_text, rewrite_info = _call_pi(shorten_prompt, model, timeout, workdir)
         shortened = parse_description(shorten_text)
 
         transcript["rewrite_call"] = rewrite_info
@@ -198,6 +199,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=600, help="Timeout for each model call in seconds")
     parser.add_argument("--log-dir", default=None, help="Directory for the per-iteration transcript JSON (prompt, raw response, parsed description)")
     parser.add_argument("--verbose", action="store_true", help="Print thinking to stderr")
+    parser.add_argument("--workdir", default=".", help="Runtime workspace whose .agents/out/YYYYMMDD/ holds the temporary project (default: current directory)")
     args = parser.parse_args()
     configure_stdio()
 
@@ -227,6 +229,7 @@ def main():
         model=args.model,
         timeout=args.timeout,
         log_dir=Path(args.log_dir) if args.log_dir else None,
+        workdir=Path(args.workdir),
     )
 
     if args.verbose:

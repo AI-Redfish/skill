@@ -3,7 +3,7 @@
 
 防止跳步：理解闭环（95% 信心）未通过不能编写；评审未通过不能测试；
 测试失败必须修改后重走完整评审；报告生成后才算完成。
-状态持久化在 <workspace>/gate-state.json，跨轮次/跨会话可恢复。
+状态持久化在 <workspace>/gate-state.json（<workspace> = <workdir>/.agents/out/YYYYMMDD/<skill-name>-workspace/），跨轮次/跨会话可恢复。
 
 用法（详见 --help 与 SKILL.md §1/§2）：
   gate.py init --skill <path> --workspace <dir> [--name NAME]

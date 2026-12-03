@@ -18,9 +18,9 @@
     （实测见 references/troubleshooting.md §11）。
 
 用法示例:
-  python record_channels.py record --seconds 600 --dir D:/tmp/rec [--no-audio] [--device-substr Realtek]
-  python record_channels.py detect-voice --audio D:/tmp/rec/audio.wav [--raw --samplerate 48000]
-  python record_channels.py merge --video D:/tmp/rec/screen.mkv --audio D:/tmp/rec/audio.wav \
+  python record_channels.py record --seconds 600 --dir <运行时工作空间>/.agents/out/YYYYMMDD/auto-windows-wechat/rec [--no-audio] [--device-substr Realtek]
+  python record_channels.py detect-voice --audio <运行时工作空间>/.agents/out/YYYYMMDD/auto-windows-wechat/rec/audio.wav [--raw --samplerate 48000]
+  python record_channels.py merge --video <运行时工作空间>/.agents/out/YYYYMMDD/auto-windows-wechat/rec/screen.mkv --audio <运行时工作空间>/.agents/out/YYYYMMDD/auto-windows-wechat/rec/audio.wav \
       --audio-start 246 --audio-end 326 -o out.mp4
 
 输出契约: stdout 末行固定 JSON {"output": {...}}；诊断信息走 stderr 前缀 [channels_rec]。

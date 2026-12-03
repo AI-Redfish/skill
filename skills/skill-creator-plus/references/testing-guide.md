@@ -60,7 +60,7 @@ uv run <skill_dir>/scripts/env_utils.py ensure-gitignore --workdir <workdir>
 ## 3. workspace 布局（与内置工具对齐）
 
 ```
-<workspace>/                          # <workdir>/<skill-name>-workspace/
+<workspace>/                          # <workdir>/.agents/out/YYYYMMDD/<skill-name>-workspace/
 ├── gate-state.json                   # 门禁状态（gate.py 维护）
 ├── checklist-round-N.json            # 机器检查输出
 ├── review-round-N.md                 # AI 评审记录

@@ -26,7 +26,7 @@ metadata:
 | **提示词工程规范**（五段式/清晰指令/标签分离/输出模板/少样本/防幻觉） | 本 skill | [references/prompt-engineering.md](references/prompt-engineering.md) |
 
 路径约定：`<skill_dir>` = 本 SKILL.md 所在目录；`<workdir>` = 用户当前工作目录；
-`<target>` = 被创建/修改的 skill 目录；`<workspace>` = `<workdir>/<skill-name>-workspace`。
+`<target>` = 被创建/修改的 skill 目录；`<workspace>` = `<workdir>/.agents/out/YYYYMMDD/<skill-name>-workspace/`（YYYYMMDD 为当天日期；非 git 托管，参与 15 天清理；本文所有 `<workspace>` 均指此目录，不放在 skill 目录旁）。
 脚本一律带 `<skill_dir>` 前缀调用，不要假设 cwd 就是 skill 目录。例外：以 `scripts.xxx`
 包方式互导的脚本（run_eval / run_loop / improve_description / generate_report / aggregate_benchmark /
 package_skill / quick_validate）必须 `cd <skill_dir> && python -m scripts.<name>` 运行。

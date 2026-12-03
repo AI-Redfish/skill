@@ -114,7 +114,7 @@ metadata:
 
 **流程**
 
-1. **检查登录与组织**：`dws profile list --format json`。目标组织不在列表时走设备码登录：后台执行 `nohup dws auth login --device --format json > /tmp/dws_login.log 2>&1 &`，把授权链接与 user_code 原样发给用户，等用户确认后继续。
+1. **检查登录与组织**：`dws profile list --format json`。目标组织不在列表时走设备码登录：后台执行 `nohup dws auth login --device --format json > .agents/out/$(date +%Y%m%d)/auto-windows-dingding/dws_login.log 2>&1 &`（目录不存在先 `mkdir -p`；不写系统 /tmp），把授权链接与 user_code 原样发给用户，等用户确认后继续。
 2. **运行核算脚本**（skill 安装目录下）：
 
    ```bash

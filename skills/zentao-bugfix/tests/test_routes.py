@@ -42,6 +42,11 @@ class RoutingTests(unittest.TestCase):
         self.rule = {"name": "订单", "match": {"title_contains": "Order"},
                      "workspace": str(self.workspace), "target_branch": "feature/order"}
         self.rules([self.rule])
+        # worktree 初始化会从 GitHub 下载 skill zip（最长 600s）；离线环境下整个用例挂起，与 test_auto_pr/test_batch 一律打桩。
+        init = patch.object(bf, "init_worktree_env", return_value={"status": "ok", "skills": [], "skills_failed": [],
+                                                                      "prompt_files": 0, "prompt_failed": [], "errors": []})
+        init.start()
+        self.addCleanup(init.stop)
 
     def rules(self, rules):
         r.save(r.rules_path(self.project), {"rules": rules})
@@ -49,7 +54,7 @@ class RoutingTests(unittest.TestCase):
     def prepare(self, bug="101", title="ORDER failure", reuse=False):
         cache = self.project / ".agents" / "out" / "20260101" / "zentao-bugfix" / "bugfix-work" / bug
         cache.mkdir(parents=True, exist_ok=True)
-        (cache / "bug.md").write_text("# Bug\n- **标题**: " + title)
+        (cache / "bug.md").write_text("# Bug\n- **标题**: " + title, encoding="utf-8")
         args = SimpleNamespace(project=str(self.project), bug_id=bug, base_branch=None,
                                reuse=reuse, force=False, current_workspace=str(self.project))
         with patch.object(bf, "fetch_bug_full", return_value=({"title": title}, [], [], str(cache), "https://zentao.test", "bug")), contextlib.redirect_stdout(io.StringIO()):
@@ -89,7 +94,7 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(bf.cmd_save_config(args), 0)
         cache = self.project / ".agents" / "out" / "20260101" / "zentao-bugfix" / "bugfix-work" / "101"
         cache.mkdir(parents=True, exist_ok=True)
-        (cache / "bug.md").write_text("# Bug\n- **标题**: ORDER failure")
+        (cache / "bug.md").write_text("# Bug\n- **标题**: ORDER failure", encoding="utf-8")
         run = SimpleNamespace(project=str(self.project), bug_id="101", base_branch=None,
                               reuse=False, force=False, current_workspace=str(self.project))
         output = io.StringIO()
@@ -256,8 +261,8 @@ class RoutingTests(unittest.TestCase):
         rec = r.load_record(self.project, "101")
         report = Path(rec["html_report"])
         self.assertTrue(report.resolve().is_relative_to((self.project / ".agents").resolve()))
-        self.assertIn("&lt;script&gt;", report.read_text())
-        self.assertNotIn("<script>", report.read_text())
+        self.assertIn("&lt;script&gt;", report.read_text(encoding="utf-8"))
+        self.assertNotIn("<script>", report.read_text(encoding="utf-8"))
         opened.assert_called_once_with(report)
         self.assertFalse(missing.exists())
         self.rules([self.rule])
@@ -337,7 +342,7 @@ class RoutingTests(unittest.TestCase):
         (Path(rec["report_dir"]) / "fix-report.md").unlink()
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(bf.cmd_report(SimpleNamespace(project=str(self.project), bug_id="101", force=False)), 0)
-        content = (Path(rec["report_dir"]) / "fix-report.md").read_text()
+        content = (Path(rec["report_dir"]) / "fix-report.md").read_text(encoding="utf-8")
         self.assertIn("one.txt", content)
         self.assertNotIn("developer.txt", content)
 

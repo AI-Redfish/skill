@@ -28,6 +28,9 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _tmpdirs import tmp_root  # noqa: E402
+
 
 def load_agent_env(work_dir: Path) -> dict[str, str]:
     env_file = work_dir / ".agents" / "runtime" / ".env"
@@ -89,12 +92,14 @@ def cells(line: str) -> list[str]:
 class MermaidRenderer:
     """按文档顺序渲染 Mermaid 代码块，失败时降级为源码块。"""
 
-    def __init__(self, svg_dir: Path | None, mmdc: str | None, puppeteer: Path | None, timeout: int, enabled: bool):
+    def __init__(self, svg_dir: Path | None, mmdc: str | None, puppeteer: Path | None, timeout: int, enabled: bool,
+                 work_dir: Path | None = None):
         self.svg_dir = svg_dir
         self.mmdc = mmdc
         self.puppeteer = puppeteer
         self.timeout = timeout
         self.enabled = enabled
+        self.work_dir = work_dir
         self.index = 0
         self.mode = "disabled" if not enabled else ("svg-dir" if svg_dir else ("mmdc" if mmdc else "source"))
         self.failures = 0
@@ -122,7 +127,7 @@ class MermaidRenderer:
 
     def _render(self, code: str, name: str) -> str | None:
         if self._tmp is None:
-            self._tmp = Path(tempfile.mkdtemp(prefix="techdoc-mermaid-"))
+            self._tmp = Path(tempfile.mkdtemp(prefix="techdoc-mermaid-", dir=tmp_root(self.work_dir)))
         src = self._tmp / f"{name}.mmd"
         out = self._tmp / f"{name}.svg"
         src.write_text(code, encoding="utf-8")
@@ -285,8 +290,8 @@ def find_mmdc(cli_value: str | None, env_value: str | None) -> str | None:
 
 
 def build(md_path: Path, out_path: Path, *, svg_dir: Path | None, mmdc: str | None,
-          puppeteer: Path | None, timeout: int, enabled: bool) -> MermaidRenderer:
-    renderer = MermaidRenderer(svg_dir, mmdc, puppeteer, timeout, enabled)
+          puppeteer: Path | None, timeout: int, enabled: bool, work_dir: Path | None = None) -> MermaidRenderer:
+    renderer = MermaidRenderer(svg_dir, mmdc, puppeteer, timeout, enabled, work_dir=work_dir)
     body, headings = render_markdown(md_path.read_text(encoding="utf-8-sig"), renderer)
     title = headings[0][1] if headings else md_path.stem
     toc = "".join(
@@ -350,13 +355,14 @@ def main() -> int:
     puppeteer = args.puppeteer_config
     chrome = env_map.get("CHROME_PATH")
     if puppeteer is None and chrome:
-        tmp_cfg = Path(tempfile.mkdtemp(prefix="techdoc-pptr-")) / "puppeteer.json"
+        tmp_cfg = Path(tempfile.mkdtemp(prefix="techdoc-pptr-", dir=tmp_root(work_dir))) / "puppeteer.json"
         tmp_cfg.write_text(json.dumps({"executablePath": chrome, "args": ["--no-sandbox"]}), encoding="utf-8")
         puppeteer = tmp_cfg
 
     renderer = build(
         source,
         target,
+        work_dir=work_dir,
         svg_dir=args.svg_dir.resolve() if args.svg_dir else None,
         mmdc=mmdc,
         puppeteer=puppeteer,

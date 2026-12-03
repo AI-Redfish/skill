@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts import improve_description as mod
 from tests.pi_stub import StubPiCase, stub_record, stub_stdin
@@ -161,6 +162,13 @@ class ImproveDescriptionStubTests(StubPiCase):
         self.assertEqual(payload["description"], "Cli description.")
         self.assertEqual(payload["history"][0]["description"], "old description")
         self.assertEqual(payload["history"][0]["total"], 2)
+
+
+class CallPiWorkdirTests(unittest.TestCase):
+    def test_forwards_workdir_to_run_pi_text(self):
+        with mock.patch.object(mod.pi_cli, "run_pi_text", return_value=("x", {})) as call:
+            mod._call_pi("prompt", "model", 60, Path("D:/ws"))
+        self.assertEqual(call.call_args.kwargs["workdir"], Path("D:/ws"))
 
 
 if __name__ == "__main__":

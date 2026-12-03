@@ -19,11 +19,11 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from env import import_agent_env  # noqa: E402
+from _tmpdirs import tmp_root  # noqa: E402
 
 DIAGRAM_TYPES = (
     "graph|flowchart|stateDiagram|erDiagram|sequenceDiagram|classDiagram|journey|gantt|pie|"
@@ -197,7 +197,7 @@ def main() -> int:
     failures = 0
     if mmdc:
         mode = "render"
-        out_dir = Path(tempfile.gettempdir()) / "prd-techdoc-mermaid"
+        out_dir = tmp_root(args.work_dir) / "mermaid"
         out_dir.mkdir(parents=True, exist_ok=True)
         for old in out_dir.glob("*.mmd"):
             old.unlink()
