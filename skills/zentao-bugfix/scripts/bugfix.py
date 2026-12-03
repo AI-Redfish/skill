@@ -12,7 +12,8 @@ zentao-bugfix skill 唯一脚本入口 —— 把所有确定性步骤脚本化�
 无 uv 时可直接：
     python3 scripts/bugfix.py <子命令>
 
-配置文件：<项目工作空间>/.agents/runtime/zentao-bugfix/routes.json 的 config 对象（字符串值）：
+配置（2.13.0 起硬切换，不再读取旧 <项目>/.agents/runtime/zentao-bugfix/routes.json）：
+键值配置 <项目工作空间>/.agents/runtime/.env（KEY=VALUE，# 注释，含密码，不入 git）：
     ZENTAO_BASE_URL=http://host:port
     ZENTAO_ACCOUNT=xxx
     ZENTAO_PASSWORD=xxx
@@ -29,8 +30,10 @@ zentao-bugfix skill 唯一脚本入口 —— 把所有确定性步骤脚本化�
                                                   详见 create-pr 子命令与 references/routing.md）
 
 子命令（一次调用完成尽量多的事情）：
-    config-status [--project DIR]                 检查配置，输出 JSON
-    save-config KEY=VALUE... [--project DIR]      保存/合并写入 routes.json
+    config-status [--project DIR]                 检查 .env 配置（JSON：env_path/rules_path/missing/
+                                                  gitignore_added/legacy_routes_json），输出 JSON
+    save-config KEY=VALUE... [--project DIR]      upsert 写入 .agents/runtime/.env（分流规则在
+                                                  .agents/runtime/.config/zentao-bugfix/config.json）
     get-bug <bugId> [--project DIR]               拉取禅道 bug（详情+评论+截图）
     worktree <bugId> [baseBranch] [--project DIR] [--reuse]
                                                   创建 bugfix worktree + 同步远端最新
@@ -41,7 +44,7 @@ zentao-bugfix skill 唯一脚本入口 —— 把所有确定性步骤脚本化�
                                                   注意：不查询禅道、不校验 resolution，
                                                   正常流程一律用 prepare
     prepare <bugId> [baseBranch] [--project DIR] [--reuse] [--force]
-                                                  查询禅道 + routes.json 分流 +
+                                                  查询禅道 + config.json 规则分流 +
                                                   绑定工作区加锁或新建 worktree + 生成
                                                   analysis.md / solution.md 骨架
                                                   （报告目录 .agents/out/
@@ -59,7 +62,7 @@ zentao-bugfix skill 唯一脚本入口 —— 把所有确定性步骤脚本化�
                                                   SOLUTION_INCOMPLETE 字段
     create-pr <bugId> [--project DIR] [--base B]
               [--title T] [--force] [--dry-run]   修复完成后推送分支并创建 PR；
-                                                  是否自动发起由 routes.json 决定：
+                                                  是否自动发起由 config.json 规则 auto_pr / .env AUTO_PR 决定：
                                                   规则内 auto_pr 布尔值（按 workspace
                                                   逐规则配置）优先，否则看 config
                                                   AUTO_PR（on/off，默认 off）。
@@ -68,6 +71,19 @@ zentao-bugfix skill 唯一脚本入口 —— 把所有确定性步骤脚本化�
                                                   AGENTS.md）再推送 bugfix 分支；
                                                   永不 force push，PR 失败不回滚提交
     download-image <url> <dest> [--cookie SID]    内部使用：下载附件图片
+    batch triage <bugId...> [--project DIR]       批量：拉取多个 Bug 资料 + 路由目标，
+                                                  生成 triage.md（AI 只读初步分析后分组）
+    batch plan <batchId> --groups groups.json     批量：校验分组约束（同绑定目标同组、
+              [--max-groups N]                    worktree 组文件不相交、组数 ≤5），写 plan.md /
+                                                  handoff-group-XX.md / prompt-group-XX.md
+    batch prepare-group <batchId> <组号>          批量：worktree 组建一个 worktree（分支
+              [--reuse] [--base-branch B]         bugfix/batch-<HHMMSS>-g<NN>_<日期>），为组内每个
+                                                  Bug 生成 analysis/solution 骨架与运行记录
+                                                  （mode=group）；report 组只生成报告骨架
+    batch finish-group <batchId> <组号>          批量：组内 Bug 全部 finish 后标记 done
+    batch create-pr <batchId> <组号>             批量：worktree 组推送组分支并发起一个 PR
+    batch status <batchId>                       批量：输出分组/Bug 状态并刷新 plan.md
+    batch check-merge <batchId>                  批量：worktree 组两两 merge-tree 冲突检查
 
 关键策略：
     - 所有 git 操作通过 subprocess 调用系统 git；
@@ -156,12 +172,28 @@ def run_git(args, cwd, check=True, capture=True):
 # ---------------------------------------------------------------- 配置
 
 def load_config(project_dir):
-    path = _routes.config_path(project_dir)
-    return str(path), _routes.load_config(path)
+    """键值配置：<项目>/.agents/runtime/.env（返回 (env 路径, dict)）；分流规则另见 _routes.load_rules。"""
+    path = _routes.env_path(project_dir)
+    return str(path), _routes.load_env_file(path)
 
 
-def save_config(path, updates):
-    _routes.save_config(path, updates)
+def save_config(project_dir, updates):
+    return _routes.upsert_env(project_dir, updates)
+
+
+def guard_runtime_dirs(project_dir, extra):
+    """首次执行守卫：补 .gitignore 忽略项；旧 routes.json 只提示不读。"""
+    try:
+        added = _routes.ensure_gitignore(project_dir)
+    except OSError as exc:
+        added = []
+        log("[warn] 无法更新 .gitignore: %s" % exc)
+    if added:
+        extra.append("GITIGNORE_ADDED=%s" % ",".join(added))
+    hint = _routes.legacy_hint(project_dir)
+    if hint:
+        log("[warn] " + hint)
+        extra.append("LEGACY_ROUTES_JSON=%s" % _routes.legacy_config_path(project_dir))
 
 
 FRONTEND_KEY = "FRONTEND_WORKSPACES"
@@ -451,9 +483,18 @@ def require_bug_id(bug_id):
         sys.exit(2)
 
 
-def worktree_info(project_dir, bug_id, base_branch_arg=None):
-    """计算 worktree 相关路径/分支信息，不执行创建。"""
-    require_bug_id(bug_id)
+def worktree_info(project_dir, bug_id, base_branch_arg=None, label=None):
+    """计算 worktree 相关路径/分支信息，不执行创建。
+
+    label 缺省为 bugId（分支 bugfix/<bugId>_<YYYYMMDD>）；批量模式传组标签
+    batch-<HHMMSS>-g<NN>（分支 bugfix/<label>_<YYYYMMDD>）。
+    """
+    if label is None:
+        require_bug_id(bug_id)
+        label = str(bug_id)
+    elif not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(label)):
+        log("ERROR: worktree 标签只能包含字母、数字、. _ -: '%s'" % label)
+        sys.exit(2)
     repo_root = resolve_repo(project_dir)
     parent_dir = os.path.dirname(repo_root)
     cur_branch = ""
@@ -468,7 +509,7 @@ def worktree_info(project_dir, bug_id, base_branch_arg=None):
     rc, out, _ = run_git(["rev-parse", "--short", "HEAD"], repo_root, check=False)
     head_short = out.strip()
     date = datetime.date.today().strftime("%Y%m%d")
-    branch = "bugfix/%s_%s" % (bug_id, date)
+    branch = "bugfix/%s_%s" % (label, date)
     dir_name = branch.replace("/", "_")
     wt_path = os.path.join(parent_dir, dir_name)
     return {
@@ -990,6 +1031,54 @@ def init_worktree_env(wt_path, project_dir):
     return result
 
 
+def _create_worktree(project_dir, info, sync_label):
+    """新建 worktree：git worktree add → 指针修复 → 可用性校验 → 同步远端基准 → 环境初始化。
+
+    不拷贝 Bug 资料、不写 meta.json（由调用方按 Bug 处理，批量组 worktree 含多个 Bug）。
+    """
+    repo_root, wt_path = info["repo_root"], info["wt_path"]
+    os.makedirs(info["parent_dir"], exist_ok=True)
+    try:
+        run_git(["worktree", "add", "-b", info["branch"], wt_path, info["base_branch"]],
+                repo_root, capture=False)
+    except RuntimeError as e:
+        log("ERROR: 创建 worktree 失败: %s" % e)
+        sys.exit(3)
+
+    # 查询真实管理目录，兼容嵌套worktree和Git自动追加的管理目录后缀。
+    try:
+        info["compatibility"] = _paths.repair_worktree(wt_path)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        log("ERROR: worktree跨平台验证失败，保留工作区和分支: %s" % exc)
+        sys.exit(3)
+
+    rc, _, _ = run_git(["rev-parse", "--git-dir"], wt_path, check=False)
+    if rc != 0:
+        log("ERROR: worktree 不可用: %s（请人工修复或删除后重试）" % wt_path)
+        sys.exit(3)
+
+    # 同步远端最新基准分支
+    sync = sync_base_branch(info, sync_label)
+    info["synced"] = sync["synced"]
+    info["sync_reason"] = sync["sync_reason"]
+    info["sync_remote_branch"] = sync["sync_remote_branch"]
+    if sync.get("base_commit"):
+        info["head_short"] = sync["base_commit"]
+
+    # 初始化 worktree AI 环境（skill + 系统提示词模板）；失败降级继续，报告标注
+    init = init_worktree_env(wt_path, project_dir)
+    info["wt_init"] = init
+    if init["status"] == "ok":
+        log("[wt-init] 环境初始化完成: skills=%s 提示词文件=%d"
+            % (",".join(init["skills"]), init["prompt_files"]))
+    else:
+        log("[wt-init][warn] 环境初始化降级（不阻断修复，报告需标注）: %s"
+            % json.dumps({k: init[k] for k in
+                          ("skills_failed", "prompt_failed", "errors")},
+                         ensure_ascii=False))
+    return info
+
+
 def setup_worktree(project_dir, bug_id, base_branch_arg=None, reuse_target=None):
     """创建/复用 worktree，返回 info dict。
 
@@ -1001,57 +1090,18 @@ def setup_worktree(project_dir, bug_id, base_branch_arg=None, reuse_target=None)
     if reuse_target:
         info = info_from_worktree(project_dir, bug_id, reuse_target[0], reuse_target[1])
         log("[info] 复用已存在 worktree: %s" % info["wt_path"])
-    else:
-        info = worktree_info(project_dir, bug_id, base_branch_arg)
-        repo_root, wt_path = info["repo_root"], info["wt_path"]
-        os.makedirs(info["parent_dir"], exist_ok=True)
-        try:
-            run_git(["worktree", "add", "-b", info["branch"], wt_path, info["base_branch"]],
-                    repo_root, capture=False)
-        except RuntimeError as e:
-            log("ERROR: 创建 worktree 失败: %s" % e)
-            sys.exit(3)
-
-        # 查询真实管理目录，兼容嵌套worktree和Git自动追加的管理目录后缀。
-        try:
-            info["compatibility"] = _paths.repair_worktree(wt_path)
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-            log("ERROR: worktree跨平台验证失败，保留工作区和分支: %s" % exc)
-            sys.exit(3)
-
-    if reuse_target:
         # 复用只验证，不自动改写用户已有worktree元数据。
         try:
             info["compatibility"] = _paths.check_worktree(info["wt_path"])
         except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
             log("ERROR: 复用worktree跨平台验证失败，请显式修复: %s" % exc)
             sys.exit(3)
-
-    rc, _, _ = run_git(["rev-parse", "--git-dir"], info["wt_path"], check=False)
-    if rc != 0:
-        log("ERROR: worktree 不可用: %s（请人工修复或删除后重试）" % info["wt_path"])
-        sys.exit(3)
-
-    # 同步远端最新基准分支（仅新建时执行；--reuse 复用不改动代码）
-    if not reuse_target:
-        sync = sync_base_branch(info, bug_id)
-        info["synced"] = sync["synced"]
-        info["sync_reason"] = sync["sync_reason"]
-        info["sync_remote_branch"] = sync["sync_remote_branch"]
-        if sync.get("base_commit"):
-            info["head_short"] = sync["base_commit"]
-
-        # 初始化 worktree AI 环境（skill + 系统提示词模板）；失败降级继续，报告标注
-        init = init_worktree_env(info["wt_path"], project_dir)
-        info["wt_init"] = init
-        if init["status"] == "ok":
-            log("[wt-init] 环境初始化完成: skills=%s 提示词文件=%d"
-                % (",".join(init["skills"]), init["prompt_files"]))
-        else:
-            log("[wt-init][warn] 环境初始化降级（不阻断修复，报告需标注）: %s"
-                % json.dumps({k: init[k] for k in
-                              ("skills_failed", "prompt_failed", "errors")},
-                             ensure_ascii=False))
+        rc, _, _ = run_git(["rev-parse", "--git-dir"], info["wt_path"], check=False)
+        if rc != 0:
+            log("ERROR: worktree 不可用: %s（请人工修复或删除后重试）" % info["wt_path"])
+            sys.exit(3)
+    else:
+        info = _create_worktree(project_dir, worktree_info(project_dir, bug_id, base_branch_arg), bug_id)
 
     # 拷贝 bug 资料
     report_dir = info["report_dir"]
@@ -1335,7 +1385,7 @@ def scaffold_fix_report(info, bug_id, title, diff_data, force=False):
     lines.append("- **修复分支**: `%s`（%s）" % (info["branch"], base_note))
     lines.append("- **修复日期**: %s-%s-%s" % (d[:4], d[4:6], d[6:]))
     lines.append("- **修复状态**: 已修复，待人工 review")
-    lines.append("- **变更状态**: 待 finish 验证并独立提交，禁止开始下一 Bug" if info.get("mode") == "inplace" else
+    lines.append("- **变更状态**: 待 finish 验证并独立提交，禁止开始下一 Bug" if info.get("mode") in ("inplace", "group") else
                  "- **变更状态**: **未提交**——改动保留在 worktree 工作区，等待人工 review 后由人工提交")
     lines.append("")
     lines.append("## 1. 修复内容")
@@ -1383,10 +1433,17 @@ def scaffold_fix_report(info, bug_id, title, diff_data, force=False):
 # ---------------------------------------------------------------- 子命令
 
 def cmd_config_status(args):
-    config_path, cfg = load_config(args.project)
+    env, cfg = load_config(args.project)
     missing = [k for k in REQUIRED_KEYS if not cfg.get(k)]
-    print(json.dumps({"config_path": config_path, "missing": missing,
-                      "complete": not missing}, ensure_ascii=False, indent=2))
+    try:
+        added = _routes.ensure_gitignore(args.project)
+    except OSError:
+        added = []
+    legacy = _routes.legacy_hint(args.project)
+    print(json.dumps({"env_path": env, "rules_path": str(_routes.rules_path(args.project)), "missing": missing,
+                      "complete": not missing, "gitignore_added": added,
+                      "legacy_routes_json": str(_routes.legacy_config_path(args.project)) if legacy else None,
+                      "hint": legacy}, ensure_ascii=False, indent=2))
     return 0 if not missing else 2
 
 
@@ -1395,7 +1452,9 @@ def cmd_save_config(args):
         log("ERROR: 至少提供一个 KEY=VALUE")
         return 2
     updates = {}
-    allowed = REQUIRED_KEYS + ["BUGFIX_BASE_BRANCH", FRONTEND_KEY] + list(_routes.AUTO_PR_CONFIG_KEYS)
+    allowed = REQUIRED_KEYS + ["BUGFIX_BASE_BRANCH", FRONTEND_KEY, "TARGET_PROJECT_PATH", "AGENT_TYPE", "AGENT_MODEL",
+                               "AGENT_CUSTOM_CMD"] + list(_routes.AUTO_PR_CONFIG_KEYS) + [
+        "WT_INIT_SKILL_ZIP_URL", "WT_INIT_SKILLS", "WT_INIT_PROMPT_REPO", "WT_INIT_PROMPT_DIR"]
     for p in args.pairs:
         if "=" not in p:
             log("ERROR: 参数格式错误（应为 KEY=VALUE）: %s" % p)
@@ -1405,9 +1464,8 @@ def cmd_save_config(args):
             log("ERROR: 未知配置项 %s（允许: %s）" % (k, ", ".join(allowed)))
             return 2
         updates[k] = v.strip()
-    config_path, _ = load_config(args.project)
-    save_config(config_path, updates)
-    log("[ok] 已保存到 %s" % config_path)
+    path = save_config(args.project, updates)
+    log("[ok] 已保存到 %s" % path)
     return 0
 
 
@@ -1433,6 +1491,9 @@ def cmd_worktree(args):
 def cmd_prepare(args):
     """Fetch once, route deterministically, reserve the workspace before exposing it."""
     require_bug_id(args.bug_id)
+    # 首次执行守卫（补 .gitignore 忽略项）必须在快照之前，避免被当作外部修改。
+    extra_kv = []
+    guard_runtime_dirs(args.project, extra_kv)
     current = getattr(args, "current_workspace", None) or args.project
     previous = _routes.load_record(args.project, args.bug_id)
     if previous and (previous.get("locks") or previous.get("status") not in ("workspace_error", "waiting")):
@@ -1548,7 +1609,7 @@ def cmd_prepare(args):
         "完整分析报告与解决方案，此阶段不改任何代码），MODE=inplace 时先运行 ready；再按 solution.md 实施"
         "修复并 report/补全；绑定模式 finish 提交并更新 HTML，worktree 模式 render-html --analysis-only 在修复前生成"
         "分析/方案 HTML，全部报告补全后 render-html 更新三份最终 HTML，不提交。Bug=%s" % args.bug_id,
-    ])
+    ] + extra_kv)
     log("")
     for name, target in _routes._reports.render_reports(info["report_dir"]).items():
         print("%s_HTML=%s" % (name.upper().replace("-", "_"), target))
@@ -1619,10 +1680,12 @@ def cmd_report(args):
     """生成 fix-report.md（自动含未提交变更清单）并输出汇报摘要。"""
     require_bug_id(args.bug_id)
     record = _routes.load_record(args.project, args.bug_id)
-    if record and record.get("mode") == "inplace":
-        _routes.validate_workspace(record["route"])
+    if record and record.get("mode") in ("inplace", "group", "report"):
+        if record["mode"] != "report":
+            _routes.validate_workspace(record["route"])
         info = _routes.read(Path(record["report_dir"]) / "meta.json")
         info["report_dir"] = record["report_dir"]
+        info["mode"] = record["mode"]
     else:
         found = find_existing_worktrees(args.project, args.bug_id)
         worktrees = sorted(found["worktrees"], key=lambda wb: os.path.basename(wb[0]))
@@ -1630,10 +1693,12 @@ def cmd_report(args):
             log("ERROR: 未找到 bug #%s 的 worktree（先运行 prepare）" % args.bug_id)
             return 2
         info = info_from_worktree(args.project, args.bug_id, *worktrees[-1])
-    rc, _, _ = run_git(["rev-parse", "--git-dir"], info["wt_path"], check=False)
-    if rc != 0:
-        log("ERROR: worktree 不可用: %s（请人工修复）" % info["wt_path"])
-        return 3
+    report_only = bool(record and record.get("mode") == "report")
+    if not report_only:
+        rc, _, _ = run_git(["rev-parse", "--git-dir"], info["wt_path"], check=False)
+        if rc != 0:
+            log("ERROR: worktree 不可用: %s（请人工修复）" % info["wt_path"])
+            return 3
     # 从报告目录读 bug 标题（资料由 prepare 拷贝）
     title = ""
     bug_md = os.path.join(info["report_dir"], "bug.md")
@@ -1643,7 +1708,7 @@ def cmd_report(args):
             if m:
                 title = m.group(1).strip()
     # 变更采集只做一次（两处复用），降低慢盘上 git 扫描次数
-    diff_data = collect_diff(info["wt_path"])
+    diff_data = ([], "仅报告，无代码改动", "") if report_only else collect_diff(info["wt_path"])
     if record and record.get("mode") == "inplace":
         current = _routes.snapshot(info["wt_path"])
         selected = set(_routes.changed(record["snapshot"], current))
@@ -1705,14 +1770,16 @@ def cmd_report(args):
         print("CHANGE_SCOPE_HINT=已声明需要其他工作空间：本次不得提交本地代码改动，"
               "用 finish --no-change 收尾；如需本地修复请更正「改动范围」结论")
     print("CHANGED_FILES=%d" % len(files))
-    print("COMMITTED=pending（绑定分支须 finish 验证并提交后才可开始下一 Bug）" if info.get("mode") == "inplace" else
+    print("COMMITTED=n/a（仅报告，不提交）" if report_only else
+          "COMMITTED=pending（绑定分支须 finish 验证并提交后才可开始下一 Bug）" if info.get("mode") == "inplace" else
+          "COMMITTED=pending（组模式：该 Bug 须 finish 验证并独立提交后才能开始组内下一 Bug）" if info.get("mode") == "group" else
           "COMMITTED=no（改动保留在工作区，等待人工 review，不要自动 commit）")
     if per_file:
         print("---- 变更明细 ----")
         print(per_file)
     for name, target in _routes._reports.render_reports(info["report_dir"]).items():
         print("%s_HTML=%s" % (name.upper().replace("-", "_"), target))
-    next_hint = "NEXT=补全 fix-report.md；绑定模式 finish 会更新 HTML，worktree 模式运行 render-html 后再汇报"
+    next_hint = "NEXT=补全 fix-report.md；绑定/组模式 finish 会更新 HTML，worktree/report 模式运行 render-html 后再汇报"
     if astat != "no":
         next_hint += "；⚠ 先补全 analysis.md（分析先行偏离：%s）" % astat
     if sstat != "no":
@@ -1822,6 +1889,35 @@ def cmd_download_image(args):
     return 3
 
 
+# ---------------------------------------------------------------- 多 Bug 批量模式
+
+class _Api:
+    """把本模块全局名字以属性形式暴露给 bugfix_batch（兼容 importlib 加载、未注册 sys.modules）。"""
+
+    def __getattr__(self, name):
+        try:
+            return globals()[name]
+        except KeyError:
+            raise AttributeError(name)
+
+
+API = _Api()
+_batch = None
+
+
+def _batch_module():
+    global _batch
+    if _batch is None:
+        spec = importlib.util.spec_from_file_location("bugfix_batch", Path(__file__).with_name("bugfix_batch.py"))
+        _batch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_batch)
+    return _batch
+
+
+def cmd_batch(args):
+    return _batch_module().dispatch(args, API, _routes)
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -1829,11 +1925,11 @@ def main():
     ap = argparse.ArgumentParser(description="zentao-bugfix skill 脚本（禅道 bug 自动修复流程）")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("config-status", help="检查 .agents/runtime/zentao-bugfix/routes.json 配置")
+    p = sub.add_parser("config-status", help="检查 .agents/runtime/.env 配置（旧 routes.json 只提示不读取）")
     p.add_argument("--project", default=".")
     p.set_defaults(func=cmd_config_status)
 
-    p = sub.add_parser("save-config", help="保存配置到 .agents/runtime/zentao-bugfix/routes.json")
+    p = sub.add_parser("save-config", help="保存键值配置到 .agents/runtime/.env（分流规则在 .agents/runtime/.config/zentao-bugfix/config.json）")
     p.add_argument("pairs", nargs="*", help="KEY=VALUE ...")
     p.add_argument("--project", default=".")
     p.set_defaults(func=cmd_save_config)
@@ -1903,6 +1999,50 @@ def main():
     p.add_argument("dest")
     p.add_argument("--cookie", default=None)
     p.set_defaults(func=cmd_download_image)
+
+    p = sub.add_parser("batch", help="多 Bug 批量模式：分诊 → 分组 → 每组 handoff → 组 worktree 执行")
+    bsub = p.add_subparsers(dest="batch_cmd", required=True)
+    q = bsub.add_parser("triage", help="拉取多个 Bug 资料 + 路由目标，生成 triage.md 供 AI 初步分析")
+    q.add_argument("bug_ids", nargs="+", help="bugId 列表（纯数字，空格分隔）")
+    q.add_argument("--project", default=".")
+    q.set_defaults(func=cmd_batch)
+    q = bsub.add_parser("plan", help="按 groups.json 校验分组约束，写 plan/handoff/prompt")
+    q.add_argument("batch_id")
+    q.add_argument("--groups", default=None, help="groups.json 路径；省略时每个未命中 Bug 各成一组")
+    q.add_argument("--max-groups", type=int, default=5, help="worktree/report 组数上限（默认 5）")
+    q.add_argument("--project", default=".")
+    q.set_defaults(func=cmd_batch)
+    q = bsub.add_parser("prepare-group", help="为 worktree/report 组准备工作区与每个 Bug 的分析骨架")
+    q.add_argument("batch_id")
+    q.add_argument("group", help="组号，如 01")
+    q.add_argument("--reuse", action="store_true", help="复用已准备的组 worktree")
+    q.add_argument("--base-branch", default=None, help="组 worktree 基准分支（默认 config BUGFIX_BASE_BRANCH）")
+    q.add_argument("--force", action="store_true", help="重新生成 analysis.md / solution.md")
+    q.add_argument("--project", default=".")
+    q.set_defaults(func=cmd_batch)
+    q = bsub.add_parser("finish-group", help="核对组内 Bug 全部完成后标记 done；--abandon 放弃（需用户确认）")
+    q.add_argument("batch_id")
+    q.add_argument("group")
+    q.add_argument("--abandon", action="store_true")
+    q.add_argument("--project", default=".")
+    q.set_defaults(func=cmd_batch)
+    q = bsub.add_parser("create-pr", help="worktree 组：推送组分支并创建一个 PR（config AUTO_PR 开启）")
+    q.add_argument("batch_id")
+    q.add_argument("group")
+    q.add_argument("--base", default=None)
+    q.add_argument("--title", default=None)
+    q.add_argument("--force", action="store_true")
+    q.add_argument("--dry-run", action="store_true")
+    q.add_argument("--project", default=".")
+    q.set_defaults(func=cmd_batch)
+    q = bsub.add_parser("status", help="输出批次/分组/Bug 状态并刷新 plan.md")
+    q.add_argument("batch_id")
+    q.add_argument("--project", default=".")
+    q.set_defaults(func=cmd_batch)
+    q = bsub.add_parser("check-merge", help="已提交的 worktree 组两两 merge-tree 冲突检查")
+    q.add_argument("batch_id")
+    q.add_argument("--project", default=".")
+    q.set_defaults(func=cmd_batch)
 
     args = ap.parse_args()
     try:

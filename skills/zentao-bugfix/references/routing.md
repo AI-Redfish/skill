@@ -1,27 +1,26 @@
 # Bug 修复位置配置
 
-将 `assets/routes.example.json` 复制到被修复项目的 `.agents/runtime/zentao-bugfix/routes.json`，填写 config 并修改 rules 中的真实目录和分支。该文件统一保存原 `.env` 配置与匹配规则；没有规则时使用默认独立 worktree 流程，禅道访问仍须配置账号。监听器不自动生成包含虚构目录的生效规则。
+2.13.0 起配置分两处（均属环境信息，非产物：不入 git、不进 `.agents/out/`、不参与 15 天清理）：
+
+- 键值配置：被修复项目的 `.agents/runtime/.env`（`KEY=VALUE`，每行一键，`#` 注释，含空格/`#` 的值用双引号包裹；与 skill-creator-plus `env_utils` 格式兼容）。
+- 分流规则：被修复项目的 `.agents/runtime/.config/zentao-bugfix/config.json`，格式 `{"rules": [...]}`，可复制 `assets/config.example.json` 修改。
+- 旧的 `.agents/runtime/zentao-bugfix/routes.json` **不再读取**（硬切换）。脚本检测到旧文件时只在 `config-status` 与日志中提示手工迁移：把其 `config` 的键值逐行写入 `.env`，把 `rules` 写入 `config.json`，确认后删除旧文件；脚本不自动迁移、不改写、不删除旧文件。
+
+`.env` 示例（密码只放本地；首次执行时脚本会把 `.agents/runtime/.env`、`.agents/runtime/.config/`、`.agents/runtime/profiles/`、`.agents/out/` 补进项目 `.gitignore`）：
+
+```text
+ZENTAO_BASE_URL=https://zentao.example.com
+ZENTAO_ACCOUNT=你的账号
+ZENTAO_PASSWORD=你的密码
+BUGFIX_BASE_BRANCH=release
+FRONTEND_WORKSPACES=D:/projects/tenant-web
+AUTO_PR=off
+```
+
+`config.json` 示例：
 
 ```json
 {
-  "config": {
-    "ZENTAO_BASE_URL": "https://zentao.example.com",
-    "ZENTAO_ACCOUNT": "你的账号",
-    "ZENTAO_PASSWORD": "你的密码",
-    "BUGFIX_BASE_BRANCH": "release",
-    "FRONTEND_WORKSPACES": "D:/projects/tenant-web",
-    "DWS_LISTEN_USERS": "李四,张三",
-    "AGENT_TYPE": "pi",
-    "AGENT_MODEL": "provider/model",
-    "LISTEN_MODE": "auto",
-    "POLL_INTERVAL_SECONDS": "20",
-    "LISTEN_AUTOSTART": "on",
-    "AUTO_PR": "off",
-    "AUTO_PR_BASE_BRANCH": "",
-    "AUTO_PR_REMOTE": "",
-    "AUTO_PR_CMD": "",
-    "AUTO_PR_DRAFT": "off"
-  },
   "rules": [
     {
       "name": "指定 Bug",
@@ -41,16 +40,18 @@
 }
 ```
 
-## 配置与迁移
+## 配置键
 
-- `config` 保存全部原 `.env` 配置键，值必须为字符串，包括秒数和 on/off。完整键列表见 assets/routes.example.json 与监听文档。
-- `FRONTEND_WORKSPACES`（可选）是前端只读分析工作区，多个用英文逗号分隔，支持绝对路径与项目相对路径。它只用于在 `analysis.md` 中判定「前端问题还是后端问题」，不参与分流、不是修复目标：脚本不写入、不暂存、不提交、不切分支。修复后端 Bug 时在这里配置前端仓库（如 `D:/develop/project/wukong`）；修复前端 Bug 时也可以反向配置后端仓库地址。该键从被修复项目的路由文件读取；留空时分析报告必须写明前端归属无法用本地代码验证。
-- `rules` 保存原匹配规则，可为空；只有 rules 的旧 JSON 仍可读取规则，config 视为空。只使用线上/default worktree 时可配置 `"rules": []`。
-- 脚本不再读取旧 `.env`，也不自动从旧文件获取密码。把原 KEY=VALUE 写成 `"KEY": "VALUE"` 加入 config；JSON 中 Windows 路径使用 `/` 或转义反斜杠 `\\\\`。
-- `save-config KEY=VALUE...` 命令仍可使用，写入 routes.json 的 config 并保留规则及其他配置。禁止用只含 config 的新文件覆盖已有 rules。
-- 自动发起 PR 的 config 键（均可选，详见下文「自动发起 Pull Request」）：`AUTO_PR`（on/off，默认 off）、`AUTO_PR_BASE_BRANCH`、`AUTO_PR_REMOTE`、`AUTO_PR_CMD`、`AUTO_PR_DRAFT`。
-- 手动修复从 `--project` 的 routes.json 读取 config；监听从启动工作区读取 config。TARGET_PROJECT_PATH 指向其他项目时，只把 ZENTAO_* 合并到目标 config，目标项目 rules 独立保留。
-- 生效 routes.json 可含密码，保留为本地文件，不纳入代码提交；config-status 只展示脱敏密码。
+- 禅道（必需）：`ZENTAO_BASE_URL`、`ZENTAO_ACCOUNT`、`ZENTAO_PASSWORD`。
+- 修复：`BUGFIX_BASE_BRANCH`（worktree 基准分支，可选）、`FRONTEND_WORKSPACES`（前端只读分析工作区，逗号分隔，可选）。
+- PR：`AUTO_PR`（on/off，默认 off）、`AUTO_PR_BASE_BRANCH`、`AUTO_PR_REMOTE`、`AUTO_PR_CMD`、`AUTO_PR_DRAFT`（详见下文）。
+- worktree 环境初始化（可选，均有默认值）：`WT_INIT_SKILL_ZIP_URL`、`WT_INIT_SKILLS`、`WT_INIT_PROMPT_REPO`、`WT_INIT_PROMPT_DIR`。
+- 监听器（启动工作区 `.env`）：`TARGET_PROJECT_PATH`、`AGENT_TYPE`、`AGENT_MODEL`、`AGENT_CUSTOM_CMD`。
+- `FRONTEND_WORKSPACES` 只用于在 `analysis.md` 中判定「前端问题还是后端问题」，不参与分流、不是修复目标：脚本不写入、不暂存、不提交、不切分支；留空时分析报告必须写明前端归属无法用本地代码验证。
+- `rules` 可为空（只走独立 worktree）。JSON 中 Windows 路径使用 `/` 或转义反斜杠 `\`。
+- `save-config KEY=VALUE...` 把键值 upsert 到 `.env`（保留其他键与注释），不触碰 `config.json`。
+- 手动修复从 `--project` 的 `.env` 读取键值；监听从启动工作区读取。`TARGET_PROJECT_PATH` 指向其他项目时，只把 `ZENTAO_*` upsert 到目标项目 `.env`，目标项目的 `config.json` 独立保留。
+- `config-status` 输出 `env_path`、`rules_path`、`missing`、`gitignore_added`、`legacy_routes_json`（旧文件提示）；密码脱敏。
 
 ## 匹配约定
 
@@ -60,7 +61,7 @@
 - `workspace` 为已有 Git 工作区根目录，推荐绝对路径；相对路径基于配置所在项目根目录。WSL 支持将 `D:/...` 或 `D:\\...` 转换为 `/mnt/d/...`。
 - `target_branch` 是工作区必须已检出的 Git 分支名，不是新 worktree 基准分支。
 - 同一优先级命中相同目标视为一次命中；命中不同目标视为冲突，记录原因并创建独立 worktree。同目标多条规则的 `auto_pr` 不一致时以第一条命中为准（Bug ID 优先于标题）。未命中也默认创建 worktree。
-- 无效 JSON、未知字段、空关键字视为配置错误，不自动猜测。
+- config.json 顶层只允许 `rules`（出现 `config` 对象报错：键值请写 `.env`）；无效 JSON、未知字段、空关键字视为配置错误，不自动猜测。
 
 ## 匹配后工作区异常
 
@@ -90,11 +91,11 @@ python <skill_dir>/scripts/dingtalk_listen.py retry <bugId>
 
 ## 自动发起 Pull Request
 
-是否修复后自动推送并发起 PR 完全由 routes.json 决定，默认关闭：
+是否修复后自动推送并发起 PR 由 config.json 规则的 `auto_pr` 与 .env 的 `AUTO_PR` 决定，默认关闭：
 
 - **规则级**（按 workspace 逐规则配置）：规则内布尔字段 `"auto_pr": true/false`。适合同一项目里
   不同工作区/分支采用不同的交付方式（如 feature 分支自动 PR、release 分支仅本地提交）。
-- **config 级**（全局默认）：`AUTO_PR`（on/off，默认 off）。规则未写 `auto_pr` 时回退此值；
+- **.env 级**（全局默认）：`AUTO_PR`（on/off，默认 off）。规则未写 `auto_pr` 时回退此值；
   未命中任何规则（独立 worktree 流程）也只看此值。规则显式值始终优先于 config。
 - 开启即视为用户预先授权 push 与创建 PR；禅道状态仍不自动修改，也不 force push。
 
@@ -136,4 +137,4 @@ python <skill_dir>/scripts/bugfix.py create-pr <bugId> --project <项目目录>
 - create-pr 推送失败：远端可能有新提交，人工同步分支后重跑 create-pr；不 force push。
 - create-pr 创建失败：按错误信息检查 CLI 登录、权限或 AUTO_PR_CMD；修复提交不受影响，重跑只补 PR。
 - 监听/电脑重启：操作系统活动锁自动释放；持久锁保留现场，retry 恢复前一 Bug。
-- 未完成修复时不允许通过修改 routes.json 转移目标；先恢复原目标并解决该 Bug。
+- 未完成修复时不允许通过修改 config.json 转移目标；先恢复原目标并解决该 Bug。

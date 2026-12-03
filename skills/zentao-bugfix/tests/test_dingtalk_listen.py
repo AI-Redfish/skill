@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "dingtalk_listen.py"
-# 模块常量（CONFIG_FILE/LOG_DIR）在 import 时锥定 cwd：测试进程先切到临时目录，
+# 模块常量（ENV_FILE/LOG_DIR）在 import 时锚定 cwd：测试进程先切到临时目录，
 # 避免从 skill 目录跑单测时把 .agents/logs 写进 skill 目录内
 TEST_CWD = tempfile.mkdtemp(prefix="dl_test_cwd_")
 atexit.register(shutil.rmtree, TEST_CWD, ignore_errors=True)
@@ -52,21 +52,22 @@ class TestJsonLoose(unittest.TestCase):
 class TestEnvRoundtrip(unittest.TestCase):
     def test_save_and_load(self):
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / ".agents" / "runtime" / "zentao-bugfix" / "routes.json"
+            p = Path(td) / ".agents" / "runtime" / ".env"
             dl.save_config(p, {"A": "1"})
             dl.save_config(p, {"A": "2", "B": "x=y"})     # 覆盖 + 值含等号
             cfg = dl.load_config(p)
             self.assertEqual(cfg["A"], "2")
             self.assertEqual(cfg["B"], "x=y")
 
-    def test_rules_preserved_when_saving_config(self):
+    def test_rules_untouched_when_saving_env(self):
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "routes.json"
+            project = Path(td)
             rules = [{"name": "订单", "match": {"bug_id": "123"}, "workspace": "/dev", "target_branch": "feature/order"}]
-            dl._routes.save(p, {"config": {"K": "1"}, "rules": rules})
-            dl.save_config(p, {"K": "9"})
-            self.assertEqual(dl._routes.read(p)["rules"], rules)
-            self.assertEqual(dl.load_config(p)["K"], "9")
+            dl._routes.save(dl._routes.rules_path(project), {"rules": rules})
+            dl.save_config(dl._routes.env_path(project), {"K": "1"})
+            dl.save_config(dl._routes.env_path(project), {"K": "9"})
+            self.assertEqual(dl._routes.read(dl._routes.rules_path(project))["rules"], rules)
+            self.assertEqual(dl.load_config(dl._routes.env_path(project))["K"], "9")
 
 
 class TestPiSessionDetect(unittest.TestCase):
@@ -218,7 +219,7 @@ class TestFrontendAnalysisPrompt(unittest.TestCase):
     def test_frontend_key_is_documented_and_round_trips(self):
         self.assertIn("FRONTEND_WORKSPACES", dl.KEY_HELP)
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "routes.json"
+            p = Path(td) / ".env"
             dl.save_config(p, {"FRONTEND_WORKSPACES": "D:/develop/project/wukong"})
             self.assertEqual(dl.load_config(p)["FRONTEND_WORKSPACES"], "D:/develop/project/wukong")
 
@@ -226,29 +227,31 @@ class TestFrontendAnalysisPrompt(unittest.TestCase):
 class TestSyncZentaoConfig(unittest.TestCase):
     def test_sync_and_gitignore(self):
         with tempfile.TemporaryDirectory() as td:
-            old = dl.CONFIG_FILE
+            old = dl.ENV_FILE
             try:
-                src = Path(td) / "routes.json"
+                src = Path(td) / ".env"
                 dl.save_config(src, {"ZENTAO_BASE_URL": "http://z", "ZENTAO_ACCOUNT": "a",
                                   "ZENTAO_PASSWORD": "p"})
-                dl.CONFIG_FILE = src
+                dl.ENV_FILE = src
                 repo = Path(td) / "repo"
                 (repo / ".git").mkdir(parents=True)
                 rules = [{"match": {"title_contains": "订单"}, "workspace": "/dev", "target_branch": "feature/order"}]
-                dl._routes.save(dl._routes.config_path(repo), {"rules": rules, "config": {"BUGFIX_BASE_BRANCH": "release", "ZENTAO_ACCOUNT": "old"}})
+                dl._routes.save(dl._routes.rules_path(repo), {"rules": rules})
+                dl._routes.upsert_env(repo, {"BUGFIX_BASE_BRANCH": "release", "ZENTAO_ACCOUNT": "old"})
                 dl.sync_zentao_config_to_repo(repo)
-                cfg = dl.load_config(dl._routes.config_path(repo))
+                cfg = dl.load_config(dl._routes.env_path(repo))
                 self.assertEqual(cfg["ZENTAO_BASE_URL"], "http://z")
                 self.assertEqual(cfg["ZENTAO_ACCOUNT"], "a")
                 self.assertEqual(cfg["BUGFIX_BASE_BRANCH"], "release")
-                self.assertEqual(dl._routes.read(dl._routes.config_path(repo))["rules"], rules)
-                self.assertIn(".agents/runtime/zentao-bugfix/routes.json", (repo / ".gitignore").read_text(encoding="utf-8"))
+                self.assertEqual(dl._routes.read(dl._routes.rules_path(repo))["rules"], rules)
+                ignore = (repo / ".gitignore").read_text(encoding="utf-8")
+                for entry in dl._routes.REQUIRED_IGNORES:
+                    self.assertIn(entry, ignore)
                 # 二次同步不重复追加 gitignore
                 dl.sync_zentao_config_to_repo(repo)
-                text = (repo / ".gitignore").read_text(encoding="utf-8")
-                self.assertEqual(text.count(".agents/runtime/zentao-bugfix/routes.json"), 1)
+                self.assertEqual((repo / ".gitignore").read_text(encoding="utf-8").count(".agents/runtime/.env"), 1)
             finally:
-                dl.CONFIG_FILE = old
+                dl.ENV_FILE = old
 
 
 class TestResolveRepo(unittest.TestCase):
@@ -261,7 +264,7 @@ class TestResolveRepo(unittest.TestCase):
 
 
 class TestConfigLocation(unittest.TestCase):
-    """Only startup-workspace routes.json is read; old .env is never a fallback."""
+    """Only startup-workspace .env is read; legacy routes.json is never a fallback."""
 
     def test_anchors_to_cwd_not_skill_dir(self):
         with tempfile.TemporaryDirectory() as td:
@@ -272,36 +275,37 @@ class TestConfigLocation(unittest.TestCase):
                 dl2 = importlib.util.module_from_spec(spec2)
                 spec2.loader.exec_module(dl2)
                 base = Path(td).resolve()
-                self.assertEqual(dl2.CONFIG_FILE, base / ".agents" / "runtime" / "zentao-bugfix" / "routes.json")
+                self.assertEqual(dl2.ENV_FILE, base / ".agents" / "runtime" / ".env")
                 self.assertEqual(dl2.LOG_DIR, base / ".agents" / "runtime" / "logs")
                 # 不落在 skill 目录内（安装到 <工作空间>/.agents/runtime/skills/ 时会嵌套 .agents）
-                self.assertFalse(str(dl2.CONFIG_FILE).startswith(
-                    str(dl2.SKILL_DIR / ".agents")))
+                self.assertFalse(str(dl2.ENV_FILE).startswith(str(dl2.SKILL_DIR / ".agents")))
             finally:
                 os.chdir(old_cwd)
 
-    def test_legacy_env_not_read(self):
+    def test_legacy_routes_json_not_read(self):
         with tempfile.TemporaryDirectory() as td:
-            old = dl.CONFIG_FILE
+            old = dl.ENV_FILE
             try:
                 project = Path(td)
-                (project / ".agents" / "runtime").mkdir(parents=True)
-                (project / ".agents" / "runtime" / ".env").write_text("OLD=1\n", encoding="utf-8")
-                dl.CONFIG_FILE = dl._routes.config_path(project)
-                self.assertEqual(dl.load_config(), {})
-                dl.save_config(dl.CONFIG_FILE, {"NEW": "2"})
+                dl._routes.save(dl._routes.legacy_config_path(project),
+                                {"config": {"ZENTAO_ACCOUNT": "legacy"}, "rules": []})
+                dl.ENV_FILE = dl._routes.env_path(project)
+                self.assertEqual(dl.load_config(), {})                  # 硬切换：不读旧文件
+                dl.save_config(dl.ENV_FILE, {"NEW": "2"})
                 self.assertEqual(dl.load_config(), {"NEW": "2"})
-                self.assertEqual((project / ".agents" / "runtime" / ".env").read_text(), "OLD=1\n")
+                self.assertTrue(dl._routes.legacy_config_path(project).is_file())   # 旧文件不改写不删除
+                self.assertIn("迁移", dl._routes.legacy_hint(project))
             finally:
-                dl.CONFIG_FILE = old
+                dl.ENV_FILE = old
 
-    def test_invalid_config_is_not_silently_ignored(self):
+    def test_invalid_rules_not_silently_ignored(self):
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "routes.json"
-            for content in ('not json', '{"config": []}', '{"config": {"KEY": 5}}'):
-                p.write_text(content, encoding="utf-8")
+            project = Path(td)
+            for content in ('not json', '{"rules": {}}', '{"config": {"KEY": "1"}, "rules": []}'):
+                dl._routes.rules_path(project).parent.mkdir(parents=True, exist_ok=True)
+                dl._routes.rules_path(project).write_text(content, encoding="utf-8")
                 with self.assertRaises((ValueError, dl._routes.RouteError)):
-                    dl.load_config(p)
+                    dl._routes.load_rules(project)
 
 
 class TestMissingAndMask(unittest.TestCase):
@@ -310,13 +314,13 @@ class TestMissingAndMask(unittest.TestCase):
         import io
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as td:
-            path = Path(td) / "routes.json"
+            path = Path(td) / ".env"
             dl.save_config(path, {"ZENTAO_PASSWORD": "test-password", "LISTEN_MODE": "poll"})
             output = io.StringIO()
-            with patch.object(dl, "CONFIG_FILE", path), contextlib.redirect_stdout(output):
+            with patch.object(dl, "ENV_FILE", path), contextlib.redirect_stdout(output):
                 dl.cmd_config_status(None)
             result = json.loads(output.getvalue())
-            self.assertEqual(result["config_file"], str(path))
+            self.assertEqual(result["env_path"], str(path))
             self.assertNotIn("test-password", output.getvalue())
             self.assertEqual(result["present"]["LISTEN_MODE"], "poll")
 

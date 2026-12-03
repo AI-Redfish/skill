@@ -22,8 +22,8 @@
 |---|---|---|
 | `poll-once [--limit N] [--agent T] [--model M]` | 查询禅道活跃 Bug（v1 API，最多 N 条，默认 100），仅 `resolution` 为空的逐个自动修复；输出 JSON 汇总（checked/pending/triggered/skipped/failed） | 0 全部成功；1 有失败；2 配置错误 |
 | `fix-from-message <文本\|-> [--agent T] [--model M]` | Agent 无头提取消息中 bugId；命中则修复，非修复消息输出 `{"triggered": false}`；`-` 从 stdin 读 | 0 成功/非修复；1 修复失败；2 配置错误 |
-| `config-status` | JSON：缺失必需键、现有配置（密码脱敏）、可选项说明 | — |
-| `save-config KEY=VALUE...` | 保存/合并写入 routes.json 的 config，保留 rules，回显仍缺项 | — |
+| `config-status` | JSON：`env_path`/`rules_path`、缺失必需键、现有配置（密码脱敏）、旧 routes.json 提示、可选项说明 | — |
+| `save-config KEY=VALUE...` | upsert 写入启动工作区 `.agents/runtime/.env`（保留其他键与注释），回显仍缺项 | — |
 | `test-extract <文本>` | 只跑意图提取，不修复 | — |
 | `retry <bugId> [--agent T] [--model M]` | 重新触发路径异常 Bug，或以 --reuse 恢复未完成修复；已完成 Bug 不重复提交 | 0/1 |
 
@@ -35,29 +35,29 @@
 2. 先确定性运行 prepare，再向 Agent 传入结果，Agent 不重复 prepare。
 3. Agent 正常退出后再次渲染三份 HTML，校验本次 run_id、完整 MD、与当前正文一致的 HTML，以及绑定模式提交；HTML 缺失或过期不算成功。
 4. 工作区异常不启动修复会话。等待分支的 Bug 存 `.agents/runtime/logs/pending-bugs.json`，用 `retry` 恢复。
-5. 修复完成后推送分支并发起 PR 由 routes.json 决定（规则内 `auto_pr` 布尔值按 workspace 逐规则配置，缺省回退 config `AUTO_PR`，默认 off）：开启时 finish 成功后运行 `bugfix.py create-pr <bugId>` 自动推送并创建 PR，PR 失败不影响已提交修复，通知与汇报包含 PR 链接与 PR_STATUS；未开启时不 push。详见 [routing.md](routing.md)「自动发起 Pull Request」。
+5. 修复完成后推送分支并发起 PR 由目标项目 `config.json` 规则与 `.env` 决定（规则内 `auto_pr` 布尔值按 workspace 逐规则配置，缺省回退 `.env` 的 `AUTO_PR`，默认 off）：开启时 finish 成功后运行 `bugfix.py create-pr <bugId>` 自动推送并创建 PR，PR 失败不影响已提交修复，通知与汇报包含 PR 链接与 PR_STATUS；未开启时不 push。详见 [routing.md](routing.md)「自动发起 Pull Request」。
 6. 结果经 dws 单聊通知当前登录用户本人（跳过/成功/失败/首次等待）；消息含 Bug ID、结果、修复 bugfix 的工作目录、报告路径、提交信息，以及失败/等待原因（折叠空白、凭据打码并截断后的单行摘要，无原因时指引查看 `.agents/runtime/logs/` 日志）；不含 Bug 原文或未经脱敏的完整错误输出。发送失败写 `.agents/runtime/logs/result-notifications.json`，下次运行入口时补发；消息使用稳定幂等键。
-7. 启动目录不同于 `TARGET_PROJECT_PATH` 时，routes.json 从目标项目读取，异常 HTML 仍写启动目录。
+7. 启动目录不同于 `TARGET_PROJECT_PATH` 时，键值配置与分流规则从目标项目（`.agents/runtime/.env`、`.agents/runtime/.config/zentao-bugfix/config.json`）读取，`ZENTAO_*` 自动 upsert 到目标 `.env`，异常 HTML 仍写启动目录。
 
-## 配置（启动工作空间 `.agents/runtime/zentao-bugfix/routes.json`）
+## 配置（启动工作空间 `.agents/runtime/.env`）
 
-配置键放在 `config` 对象中，所有值为字符串；`rules` 数组保存分流规则，可为空。配置和日志均锚定启动工作区，不读取旧 `.env` 或 skill 安装目录中的配置。将旧 `.env` 的 KEY=VALUE 转成 config 中的字符串键值，或调用 `save-config KEY=VALUE...` 保存；该命令保留已有 rules。
+键值配置放启动工作空间 `.agents/runtime/.env`（`KEY=VALUE`，每行一键，`#` 注释，含空格/`#` 的值加双引号），所有值为字符串；分流规则在目标项目 `.agents/runtime/.config/zentao-bugfix/config.json`。配置和日志均锚定启动工作区，不读取 skill 安装目录中的配置；2.13.0 起**不再读取旧 routes.json**（检测到只提示手工迁移，不改写不删除）。用 `save-config KEY=VALUE...` 保存。
 
-`config-status` 输出 `config_file` 和脱敏后的 config。禅道配置同步到目标项目同名文件时只合并 ZENTAO_*，不覆盖目标 rules 或其他配置。完整格式见 [routing.md](routing.md)。
+`config-status` 输出 `env_path`、`rules_path` 与脱敏后的配置。禅道配置同步到目标项目时只把 `ZENTAO_*` upsert 到目标 `.env`，不覆盖目标其他键与规则；首次执行把 `.agents/out/`、`.agents/runtime/.env`、`.agents/runtime/.config/`、`.agents/runtime/profiles/` 补进目标 `.gitignore`。完整格式见 [routing.md](routing.md)。
 
 | 键 | 必填 | 说明 |
 |---|---|---|
 | `ZENTAO_BASE_URL` / `ZENTAO_ACCOUNT` / `ZENTAO_PASSWORD` | ✅ | 禅道配置（自动同步到目标仓库，不入 git） |
-| `BUGFIX_BASE_BRANCH` | 可选 | worktree 基准分支；**优先级：显式参数 > routes.json config > 仓库当前分支**（只用于默认 worktree 模式）；prepare 新建 worktree 时会自动 fetch 并合并该分支的远端最新代码（无远程/fetch 失败降级本地快照；冲突返回码 5 人工决策） |
+| `BUGFIX_BASE_BRANCH` | 可选 | worktree 基准分支；**优先级：显式参数 > `.env` > 仓库当前分支**（只用于默认 worktree 模式）；prepare 新建 worktree 时会自动 fetch 并合并该分支的远端最新代码（无远程/fetch 失败降级本地快照；冲突返回码 5 人工决策） |
 | `TARGET_PROJECT_PATH` | 可选 | 目标仓库；**优先级高于启动目录** |
 | `AGENT_TYPE` | 可选 | `pi` / `codex` / `claude` / `custom` |
 | `AGENT_MODEL` | 可选 | pi 用 `provider/model`；codex/claude 用各自模型名 |
-| `AGENT_CUSTOM_CMD` | custom 必填 | 命令模板，占位符 `{model}` `{prompt}` |
+| `AGENT_CUSTOM_CMD` | custom 必填 | 命令模板，占位符 `{model}` `{prompt}` 或 `{prompt_file}`（提示词落盘为文件路径；Windows 长提示词推荐） |
 
-钉钉监听目标（人员/机器人）、监听模式与轮询参数由 AgentR 工作流的钉钉监听触发节点配置，不再通过本 skill 的 routes.json。
+钉钉监听目标（人员/机器人）、监听模式与轮询参数由 AgentR 工作流的钉钉监听触发节点配置，不再通过本 skill 的配置文件。
 
-**Agent 解析优先级**：命令行 `--agent/--model` > `routes.json config` > 自动探测当前 pi 会话 > 交互询问。
-**目标仓库优先级**：`routes.json config.TARGET_PROJECT_PATH` > 启动时所在目录（须为 git 仓库）。
+**Agent 解析优先级**：命令行 `--agent/--model` > `.env` > 自动探测当前 pi 会话 > 交互询问。
+**目标仓库优先级**：`.env` 的 `TARGET_PROJECT_PATH` > 启动时所在目录（须为 git 仓库）。
 
 ## Agent 适配器命令对照
 
@@ -66,7 +66,7 @@
 | pi | `pi -p --no-session --no-extensions --no-skills --no-prompt-templates --no-tools --model <m> <提示词>` | `pi -p --model <m> --skill <skill目录> <提示词>` |
 | codex | `codex exec -s read-only --skip-git-repo-check -m <m> <提示词>` | `codex exec -s danger-full-access --skip-git-repo-check -m <m> <提示词>`（worktree 在仓库同级，需完全访问） |
 | claude | `claude -p --no-session-persistence --model <m> <提示词>` | `claude -p --dangerously-skip-permissions --model <m> <提示词>` |
-| custom | `AGENT_CUSTOM_CMD` 模板渲染（`{model}`/`{prompt}`） | 同左 |
+| custom | `AGENT_CUSTOM_CMD` 模板渲染（`{model}`/`{prompt}`/`{prompt_file}`） | 同左 |
 
 提取提示词要求 Agent 只输出
 `{"is_bugfix": bool, "bug_id": "数字|null", "reason": "..."}`；解析端容忍 markdown

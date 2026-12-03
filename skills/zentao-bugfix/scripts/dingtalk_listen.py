@@ -19,12 +19,12 @@
 执行链路（与原监听器一致）：
     `poll-once`：查禅道活跃 Bug（v1 API），仅 resolution 为空的进入自动修复
     `fix-from-message`：Agent 无头提取消息中"是否修 bug + bugId"，命中则修复
-    → prepare 按目标项目 routes.json 的 Bug ID/标题规则分流到已有开发工作区或新 worktree
+    → prepare 按目标项目 config.json 的 Bug ID/标题规则分流到已有开发工作区或新 worktree
     → Agent 分析/修复/报告，绑定模式 finish 独立提交
     → 跳过、成功、失败结果写本地日志，并用 dws 单聊通知当前登录用户本人
 
-配置（启动工作区 .agents/runtime/zentao-bugfix/routes.json 的 config 对象；所有值为字符串。
-同文件 rules 数组保留 Bug 匹配规则；不读取旧 .env）：
+配置（启动工作区 .agents/runtime/.env；KEY=VALUE，所有值为字符串；分流规则在目标项目
+.agents/runtime/.config/zentao-bugfix/config.json；2.13.0 起不再读取旧 routes.json）：
     ZENTAO_BASE_URL / ZENTAO_ACCOUNT / ZENTAO_PASSWORD   禅道（自动修复必需）
     BUGFIX_BASE_BRANCH=dev/v6.0.6.3                     worktree 基准分支（可选）
     TARGET_PROJECT_PATH=D:/path/to/repo                目标仓库（缺省=启动目录）
@@ -32,8 +32,8 @@
     AGENT_MODEL=provider-x/model-y                     Agent 模型（provider/model 或模型名）
     AGENT_CUSTOM_CMD=dsh -p --model {model} {prompt}      custom 适配器命令模板（可选）
 
-Agent/模型选择优先级：命令行参数 > routes.json > 自动探测当前 pi 会话 > 交互询问。
-目标仓库优先级：routes.json 的 TARGET_PROJECT_PATH > 启动时所在项目目录。
+Agent/模型选择优先级：命令行参数 > .env > 自动探测当前 pi 会话 > 交互询问。
+目标仓库优先级：.env 的 TARGET_PROJECT_PATH > 启动时所在项目目录。
 注意：配置/日志锚定启动时所在工作空间（.agents/）；不要在 skill 目录内运行。
 
 子命令：
@@ -41,7 +41,7 @@ Agent/模型选择优先级：命令行参数 > routes.json > 自动探测当前
     fix-from-message <消息文本|-> [--agent T] [--model M]
                                                        提取单条消息意图并修复（JSON 结果；- 从 stdin 读）
     config-status                                     检查配置完整性（JSON，密码脱敏）
-    save-config KEY=VALUE...                          保存/合并写入 .agents/runtime/zentao-bugfix/routes.json
+    save-config KEY=VALUE...                          保存/合并写入启动工作区 .agents/runtime/.env
     test-extract <消息文本>                           手动测试意图提取（不修复）
     retry <bugId> [--agent T] [--model M]              恢复失败/路径异常的 Bug
 
@@ -83,7 +83,7 @@ _bug_api_spec.loader.exec_module(_bug_api)
 # 不写 skill 目录（skill 安装在 <工作空间>/.agents/runtime/skills/ 下时避免嵌套 .agents）。
 # start/status/stop 需在同一工作空间目录执行（pid/state 锚定启动目录）。
 BASE_DIR = Path.cwd().resolve()
-CONFIG_FILE = _routes.config_path(BASE_DIR)
+ENV_FILE = _routes.env_path(BASE_DIR)
 LOG_DIR = BASE_DIR / ".agents" / "runtime" / "logs"
 PROCESSED_MAX = 1000         # 结果通知发件箱已完成历史上限
 EXTRACT_TIMEOUT = 300        # 意图提取超时（秒）
@@ -93,15 +93,15 @@ REQUIRED_KEYS = ["ZENTAO_BASE_URL", "ZENTAO_ACCOUNT", "ZENTAO_PASSWORD"]
 KEY_HELP = {
     "ZENTAO_BASE_URL": "禅道站点根地址（如 http://host:port）",
     "ZENTAO_ACCOUNT": "禅道登录账号",
-    "ZENTAO_PASSWORD": "禅道登录密码（敏感，仅存本地 routes.json）",
+    "ZENTAO_PASSWORD": "禅道登录密码（敏感，仅存本地 .agents/runtime/.env）",
     "TARGET_PROJECT_PATH": "目标项目仓库绝对路径（留空=启动时所在目录）",
     "AGENT_TYPE": "执行 Agent：pi / codex / claude / custom（留空=自动探测当前会话）",
     "AGENT_MODEL": "Agent 模型（pi 用 provider/model，codex/claude 用模型名）",
     "AGENT_CUSTOM_CMD": "custom 适配器命令模板，占位符 {model} {prompt}",
-    "BUGFIX_BASE_BRANCH": "worktree 基准分支（可选；优先级：显式参数 > routes.json config > 仓库当前分支）",
+    "BUGFIX_BASE_BRANCH": "worktree 基准分支（可选；优先级：显式参数 > .env > 仓库当前分支）",
     "FRONTEND_WORKSPACES": "前端只读分析工作区（可选，多个用英文逗号分隔）；"
                            "用于在 analysis.md 中判定「前端问题还是后端问题」；"
-                           "只读，不是修复目标，不写入/不提交；从目标项目 routes.json 读取",
+                           "只读，不是修复目标，不写入/不提交；从目标项目 .agents/runtime/.env 读取",
     "AUTO_PR": "修复后自动发起 PR 的全局默认（on/off，默认 off）；"
                "规则内 auto_pr 布尔值优先，可按 workspace 逐规则配置",
     "AUTO_PR_BASE_BRANCH": "PR 目标分支（可选；默认 --base 参数 > 此键 > 平台默认分支）",
@@ -130,14 +130,14 @@ def write_log(name, text):
         f.write(text if text.endswith("\n") else text + "\n")
 
 
-# ---------------------------------------------------------------- 配置(routes.json)
+# ---------------------------------------------------------------- 配置(.env)
 
 def load_config(path=None):
-    return _routes.load_config(CONFIG_FILE if path is None else path)
+    return _routes.load_env_file(ENV_FILE if path is None else path)
 
 
 def save_config(path, updates):
-    _routes.save_config(path, updates)
+    _routes.upsert_env_file(path, updates)
 
 
 def missing_keys(cfg, required=REQUIRED_KEYS):
@@ -336,10 +336,15 @@ class CustomAdapter(AgentAdapter):
         self.template = template or ""
 
     def _render(self, prompt):
-        if not self.template or "{prompt}" not in self.template:
-            raise RuntimeError("AGENT_CUSTOM_CMD 未配置或缺少 {prompt} 占位符")
-        rendered = self.template.replace("{model}", self.model or "").replace(
-            "{prompt}", prompt.replace('"', "'"))
+        if not self.template or ("{prompt}" not in self.template and "{prompt_file}" not in self.template):
+            raise RuntimeError("AGENT_CUSTOM_CMD 未配置或缺少 {prompt} / {prompt_file} 占位符")
+        if "{prompt_file}" in self.template:
+            # Windows 垫片会破坏含引号/换行的长 argv：提示词落盘为文件，模板只传路径。
+            rendered = self.template.replace("{model}", self.model or "").replace(
+                "{prompt_file}", str(_prompt_file(prompt)))
+        else:
+            rendered = self.template.replace("{model}", self.model or "").replace(
+                "{prompt}", prompt.replace('"', "'"))
         tokens = shlex.split(rendered, posix=(os.name != "nt"))
         if tokens:
             tokens[0] = resolve_exe(tokens[0])
@@ -353,7 +358,7 @@ class CustomAdapter(AgentAdapter):
 
 
 def build_adapter(cfg, args):
-    """按 优先级(参数 > routes.json > 自动探测) 解析 Agent 类型与模型（全非交互）。
+    """按 优先级(参数 > .env > 自动探测) 解析 Agent 类型与模型（全非交互）。
 
     解析失败时退出码 2，由调用方（AI）向用户索取后 save-config 重试。
     """
@@ -430,27 +435,27 @@ def extract_bug_intent(adapter, sender, content):
 
 
 def sync_zentao_config_to_repo(repo):
-    """同步启动工作区 routes.json 的禅道配置到目标项目，保留其 config 和 rules。"""
+    """同步启动工作区 .env 的禅道配置到目标项目 .env（upsert，保留其他键）；首次执行补 .gitignore 忽略项。"""
     src = load_config()
     zentao = {k: v for k, v in src.items() if k.startswith("ZENTAO_")}
     if not zentao:
-        raise RuntimeError("启动工作区 routes.json 的 config 缺少 ZENTAO_* 配置，无法自动修复")
-    repo_config = _routes.config_path(repo)
-    repo_cfg = load_config(repo_config)
+        raise RuntimeError("启动工作区 .agents/runtime/.env 缺少 ZENTAO_* 配置，无法自动修复")
+    env_file = _routes.env_path(repo)
+    repo_cfg = _routes.load_env_file(env_file)
     updates = {k: v for k, v in zentao.items() if repo_cfg.get(k) != v}
     if updates:
-        save_config(repo_config, updates)
-    # 防密钥入库：未忽略则追加 .gitignore
-    gi = Path(repo) / ".gitignore"
-    entry = ".agents/runtime/zentao-bugfix/routes.json"
-    need = True
-    if gi.is_file():
-        need = not any(ln.strip().rstrip("/") in (entry, ".agents") for ln in
-                       gi.read_text(encoding="utf-8", errors="replace").splitlines())
-    if need:
-        with gi.open("a", encoding="utf-8") as f:
-            f.write("\n# zentao-bugfix listener\n.agents/runtime/zentao-bugfix/routes.json\n")
-        log("已将 %s 追加到 %s（防止密钥入库）" % (entry, gi))
+        _routes.upsert_env_file(env_file, updates)
+    # 首次执行守卫：环境信息与产物目录不入库
+    try:
+        added = _routes.ensure_gitignore(repo)
+    except OSError as exc:
+        added = []
+        log("[warn] 无法更新 .gitignore: %s" % exc)
+    if added:
+        log("已将 %s 追加到 %s/.gitignore（防止密钥与产物入库）" % (", ".join(added), repo))
+    hint = _routes.legacy_hint(repo)
+    if hint:
+        log("[warn] " + hint)
 
 
 UNCERTAIN_CAUSE_PROMPT = (
@@ -469,7 +474,7 @@ UNCERTAIN_CAUSE_PROMPT = (
 
 
 def build_fix_prompt(bug_id, base_branch=None, prepared=None):
-    """构造修复会话提示词；base_branch 非空时显式传给 prepare（routes.json/用户指定优先）。"""
+    """构造修复会话提示词；base_branch 非空时显式传给 prepare（.env/用户指定优先）。"""
     branch_note = ("基准分支必须使用 %s（用户指定，禁止改用其他分支）。" % base_branch
                    if base_branch else
                    "prepare 不传基准分支参数，使用当前仓库所在分支。")
@@ -483,7 +488,7 @@ def build_fix_prompt(bug_id, base_branch=None, prepared=None):
                 "先补全 analysis.md 与 solution.md，禁止修改任何代码文件。mode=inplace 时先运行 "
                 "python %s ready %s --project %s，成功后才能依据 solution.md 实施修复。\n"
                 "读取 snapshot.dirty，禁止修改已有开发改动的文件。不得自行切分支、pull、stash、reset、commit 或 push。\n"
-                "分析阶段必须只读检查 routes.json 配置的 FRONTEND_WORKSPACES（前端工作区），并在 analysis.md 的"
+                "分析阶段必须只读检查 .env 中 FRONTEND_WORKSPACES（前端工作区），并在 analysis.md 的"
                 "「问题归属」章节写出 `**结论**: 前端问题|后端问题|前后端|待确认`（附证据与置信度）；"
                 "前端仓库只读，不是本次修复目标，禁止修改、暂存或提交。\n"
                 "同时在「改动范围」行写出 `**改动范围**: 仅当前工作空间` 或 "
@@ -864,9 +869,13 @@ def cmd_config_status(_args):
     optional = ["BUGFIX_BASE_BRANCH", "TARGET_PROJECT_PATH",
                 "FRONTEND_WORKSPACES",
                 "AGENT_TYPE", "AGENT_MODEL", "AGENT_CUSTOM_CMD"]
+    legacy = _routes.legacy_hint(BASE_DIR)
     print(json.dumps({
-        "config_file": str(CONFIG_FILE),
+        "env_path": str(ENV_FILE),
+        "rules_path": str(_routes.rules_path(BASE_DIR)),
         "missing_required": missing_keys(cfg),
+        "legacy_routes_json": str(_routes.legacy_config_path(BASE_DIR)) if legacy else None,
+        "hint": legacy,
         "present": {k: (mask(v) if "PASSWORD" in k or "SECRET" in k else v)
                     for k, v in cfg.items()},
         "optional_keys": {k: KEY_HELP[k] for k in optional},
@@ -880,7 +889,7 @@ def cmd_save_config(args):
             raise SystemExit("参数格式应为 KEY=VALUE: %s" % kv)
         k, v = kv.split("=", 1)
         updates[k.strip()] = v.strip()
-    save_config(CONFIG_FILE, updates)
+    save_config(ENV_FILE, updates)
     cfg = load_config()
     print(json.dumps({"saved": sorted(updates),
                       "still_missing": missing_keys(cfg)}, ensure_ascii=False))
@@ -1043,7 +1052,7 @@ def main():
     try:
         return args.func(args)
     except (ValueError, _routes.RouteError) as exc:
-        log("ERROR: routes.json 配置或流程错误: %s" % exc)
+        log("ERROR: .env 配置或流程错误: %s" % exc)
         return 2
 
 

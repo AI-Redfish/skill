@@ -44,7 +44,7 @@ class RoutingTests(unittest.TestCase):
         self.rules([self.rule])
 
     def rules(self, rules):
-        r.save(r.root(self.project) / "routes.json", {"rules": rules})
+        r.save(r.rules_path(self.project), {"rules": rules})
 
     def prepare(self, bug="101", title="ORDER failure", reuse=False):
         cache = self.project / ".agents" / "out" / "20260101" / "zentao-bugfix" / "bugfix-work" / bug
@@ -67,19 +67,19 @@ class RoutingTests(unittest.TestCase):
         # Portable executable path, also when Windows Python contains spaces.
         return shlex.quote(sys.executable) + ' -c "print(123)"'
 
-    def test_unified_config_save_and_routing_preserve_each_other(self):
+    def test_env_save_and_rules_preserve_each_other(self):
         args = SimpleNamespace(project=str(self.project), pairs=["ZENTAO_BASE_URL=https://z.test", "ZENTAO_ACCOUNT=test", "ZENTAO_PASSWORD=secret", "BUGFIX_BASE_BRANCH=release"])
         self.assertEqual(bf.cmd_save_config(args), 0)
         path, config = bf.load_config(self.project)
-        self.assertEqual(Path(path), r.config_path(self.project))
+        self.assertEqual(Path(path), r.env_path(self.project))          # 键值配置在 .env
         self.assertEqual(config["BUGFIX_BASE_BRANCH"], "release")
-        self.assertEqual(r.read(path)["rules"], [self.rule])
+        self.assertEqual(r.read(r.rules_path(self.project))["rules"], [self.rule])   # 规则在 config.json，未被动
         self.assertEqual(r.select(self.project, "101", "Order")["mode"], "inplace")
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             self.assertEqual(bf.cmd_config_status(SimpleNamespace(project=str(self.project))), 0)
         self.assertNotIn("secret", output.getvalue())
-        self.assertIn("config_path", json.loads(output.getvalue()))
+        self.assertEqual(Path(json.loads(output.getvalue())["env_path"]), r.env_path(self.project))
 
     def test_prepare_reports_frontend_workspace_for_attribution(self):
         frontend = Path(self.tmp.name) / "frontend"
@@ -105,22 +105,32 @@ class RoutingTests(unittest.TestCase):
         # 骨架未补全时不得给出可识别的归属结论
         self.assertEqual(bf.analysis_layer_attribution(rec["report_dir"]), "unparsed")
 
-    def test_bug_fetch_ignores_old_env_when_json_config_absent(self):
-        env = self.project / ".agents" / "runtime" / ".env"
-        env.parent.mkdir(parents=True, exist_ok=True)
-        env.write_text("ZENTAO_BASE_URL=https://old.test\nZENTAO_ACCOUNT=old\nZENTAO_PASSWORD=old\n")
+    def test_bug_fetch_reads_env_and_ignores_legacy_routes_json(self):
+        # 硬切换：旧 routes.json 不提供配置；只有 .env 能让禅道拉取继续。
+        r.save(r.legacy_config_path(self.project), {"config": {"ZENTAO_BASE_URL": "https://old.test",
+                                                                  "ZENTAO_ACCOUNT": "old", "ZENTAO_PASSWORD": "old"},
+                                                   "rules": []})
         with patch.object(bf, "fetch_bug_v1") as fetch:
             with self.assertRaises(SystemExit) as exc:
                 bf.fetch_bug_full(str(self.project), "101")
         self.assertEqual(exc.exception.code, 2)
         fetch.assert_not_called()
+        r.upsert_env(self.project, {"ZENTAO_BASE_URL": "https://z.test", "ZENTAO_ACCOUNT": "a", "ZENTAO_PASSWORD": "p"})
+        with patch.object(bf, "fetch_bug_v1", side_effect=RuntimeError("stop")) as fetch, \
+             patch.object(bf, "zentao_session", side_effect=RuntimeError("stop")), \
+             patch.object(bf, "fetch_bug_classic", return_value=None), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as exc2:
+                bf.fetch_bug_full(str(self.project), "101")
+        self.assertEqual(exc2.exception.code, 3)            # 配置齐全后进入拉取（禅道不可达才退出 3）
+        fetch.assert_called_once()
 
-    def test_config_only_document_keeps_default_worktree(self):
-        r.save(r.config_path(self.project), {"config": {"ZENTAO_ACCOUNT": "a"}})
+    def test_config_without_rules_keeps_default_worktree(self):
+        self.rules([])
+        r.upsert_env(self.project, {"ZENTAO_ACCOUNT": "a"})
         self.assertEqual(r.select(self.project, "101", "Order")["mode"], "worktree")
 
-    def test_missing_routes_default(self):
-        (r.root(self.project) / "routes.json").unlink()
+    def test_missing_rules_default(self):
+        (r.rules_path(self.project)).unlink()
         self.assertEqual(r.select(self.project, "101", "Order")["mode"], "worktree")
 
     def test_exact_precedes_title_and_same_target_not_conflict(self):

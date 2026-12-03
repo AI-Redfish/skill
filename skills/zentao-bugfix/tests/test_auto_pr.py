@@ -54,7 +54,9 @@ class AutoPrTests(unittest.TestCase):
                      "auto_pr": True}])
 
     def rules(self, rules, config=None):
-        r.save(r.config_path(self.project), {"config": config or {}, "rules": rules})
+        r.save(r.rules_path(self.project), {"rules": rules})
+        if config:
+            r.upsert_env(self.project, config)
 
     def prepare(self, bug="101", title="ORDER failure", reuse=False, worktree_env=False):
         cache = self.project / ".agents" / "out" / "20260101" / "zentao-bugfix" / "bugfix-work" / bug
