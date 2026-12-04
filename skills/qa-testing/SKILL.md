@@ -4,7 +4,7 @@ description: 轻量直接测试引擎：不建专门测试工作空间，直接�
 compatibility: Python 3.10+（有 uv 时 uv run 隔离执行，无 uv 时 python3 直跑，脚本仅标准库）、git；AI 需 Bash/Read/Write；前端 UI 验证按需 playwright；中间件取证按需使用宿主已配置的 MCP。
 metadata:
   author: AI-Redfish
-  version: "2.7.0"
+  version: "2.8.0"
 ---
 
 # qa-testing — 轻量直接测试（用例生成 + 变更驱动全链路）
@@ -217,6 +217,7 @@ uv run <skill_dir>/scripts/resolve_changes.py --repo <仓库路径> --branch <�
    - 多服务：`powershell -NoProfile -ExecutionPolicy Bypass -File .agents/runtime/<项目名>/start-all.ps1 -Services "svc1,svc2" [-Clean]`
    - 停止：对应目录 `stop.ps1` 或根目录 `stop-all.ps1 -Services "..."`。
    - 脚本内部已含现场核验、按需 clean+编译、内存预算动态补位、就绪轮询、注册中心核对，输出单行 JSON；AI 只解析 JSON 并报告，全部就绪（`ok=true`）即视为服务就绪，进入后续测试链路验证。
+   - **部分失败禁止回滚（铁律）**：多服务启动中部分失败时，已就绪服务保持运行，绝不 stop-all 回滚；只解析 JSON `failed` 数组，用 `-Services "<失败服务名>"` 仅重试失败服务，并向用户报告成功/失败清单。
    - `ok=false` 时按 JSON 内 reason/error 定位（构建/启动日志路径都在 JSON 中），修复后才重试；仍失败再走本节 1–11 条完整流程。
    - 脚本缺失或服务定义变化时才走完整流程，并按第 4、5 条沉淀脚本（目录：`.agents/runtime/<项目名>/<服务名>/start.ps1`、`stop.ps1`；批量放 `.agents/runtime/<项目名>/`；日志输出到项目 `.agents/out/YYYYMMDD/` 下；凭据放 `.agents/runtime/<项目名>/.env`，不进 Git）。Windows 脚本细节与已知坑见 coding skill 的 [Windows 服务启动配方](../coding/references/windows-service-start-recipes.md)。
 
