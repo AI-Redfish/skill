@@ -2,7 +2,7 @@
 
 ## 内容与何时读
 
-无可用 `glab`、GitLab API token 或浏览器 session，但仓库已有 git-over-HTTP 推送凭据时，使用本参考通过普通 `git push` 请求创建 MR。适用于 GitLab；其他平台不支持此工作流。
+无可用 `glab`、GitLab API token（含按 local-credentials.md 从本地凭据链提取的 PAT）或浏览器 session，但仓库已有 git-over-HTTP 推送凭据时，使用本参考通过普通 `git push` 请求创建 MR。适用于 GitLab；其他平台不支持此工作流。
 
 ## 前提
 

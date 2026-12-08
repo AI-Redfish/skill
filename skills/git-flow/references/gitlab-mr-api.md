@@ -1,7 +1,7 @@
 # GitLab MR 创建（无 CLI / 无 PRIVATE-TOKEN 场景）
 
 ## 内容与何时读
-内网 GitLab 实例既无 glab CLI、用户也未提供 PRIVATE-TOKEN 时，用「浏览器 web session + CSRF token + JSON body」调 GitLab API v4 创建 MR。适用于本 skill「代码托管平台工作流」中的 GitLab MR 写入任务。
+内网 GitLab 实例既无 glab CLI、本地凭据链也无可复用 PAT（先按 local-credentials.md 探测），且用户未提供 PRIVATE-TOKEN 时，用「浏览器 web session + CSRF token + JSON body」调 GitLab API v4 创建 MR。适用于本 skill「代码托管平台工作流」中的 GitLab MR 写入任务。
 
 ## 前置
 - 用户已浏览器登录目标 GitLab，并能提供：登录 cookie（含 `_gitlab_session`）与页面 CSRF token。

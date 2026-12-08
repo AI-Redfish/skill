@@ -4,7 +4,7 @@ description: 统一承接所有 Git 与代码托管平台相关操作，包括�
 compatibility: worktree 脚本需 Python 3.9+ 纯标准库与 git ≥2.20，支持 Linux/macOS/Windows 与 WSL；抓取示例需 curl，JSON 解码用 Python；平台操作按需使用已安装的官方 CLI 或 API。
 metadata:
   author: AI-Redfish
-  version: "1.6.1"
+  version: "1.7.0"
 ---
 
 # git-flow — Git 与代码托管平台统一操作入口
@@ -53,6 +53,8 @@ metadata:
 2. **只读取证**：使用 git -C <repo> 查询根目录、status --short --branch、diff、
    log、分支/upstream 和 worktree list；只加载本任务需要的信息。
    remote URL 如含凭据，仅展示脱敏值，不输出认证信息。
+   涉及 push 或平台写入时，先按 [references/local-credentials.md](references/local-credentials.md)
+   探测目标仓库本地凭据链，并汇报可用渠道。
 3. **预览变更**：区分本地修改、联网读取、远程写入及删除/历史重写。
    用户只要求查询、下载或同步时，不顺带提交、推送、发布或改仓库设置。
 4. **小步执行**：使用已确认的仓库与引用；同步先 fetch 再核对差异，
@@ -62,6 +64,10 @@ metadata:
 5. **验证结果**：复查状态、HEAD、差异与相关测试；push 后核对对应远程引用。
    批量操作逐仓库记录成功/失败，不让某个失败掩盖其他结果，不改无关仓库。
 
+凭据原则：本地 Git 操作（clone/fetch/pull/commit/push）只依赖目标仓库本地凭据链
+（credential.helper、SSH key、remote URL 内嵌凭据）；探测可用即直接执行，
+不向用户索要 API token 或平台凭据，详见 references/local-credentials.md。
+
 安全边界：不得擅自 reset --hard、clean -fd、强推、删分支/tag/仓库或修改全局配置。
 此类动作必须先展示影响并取得针对性授权；普通 push 默认禁用 --force。
 本地分支删除仅用 -d，被拒绝后停下；worktree 删除仍走专用校验流程。
@@ -70,11 +76,20 @@ metadata:
 ## 代码托管平台工作流
 
 1. **确认对象与权限**：核对平台域名、owner/repo、PR/MR/Issue/运行/Release 标识。
-   查询公开资源无需索取凭据；私有资源仅用用户授权的现有登录态或安全凭据渠道，
+   查询公开资源无需索取凭据；私有资源先按 [references/local-credentials.md](references/local-credentials.md)
+   复用目标仓库本地凭据链与已装 CLI 登录态，探测完成且全部不可用前不向用户索要 token。
    不读取或回显密钥文件，不把 token 写入 URL、命令、文档或日志。
-2. **选择接口**：优先已安装且已登录的官方 CLI（如 GitHub gh、GitLab glab），
-   或使用平台官方 API；先看本地 --help 与官方文档，不套用其他平台的 URL、参数或能力。
-   CLI 不可用时采用官方 API；GitLab 无 CLI/API token 时，可按 [references/gitlab-mr-api.md](references/gitlab-mr-api.md) 使用用户已登录的浏览器 session + CSRF。上述渠道均不可用时，只有用户已授权普通 Git push、确认无同源同目标现有 MR，且仓库已有可用 Git push 登录态时，才可考虑 push-options；先读 [references/gitlab-mr-push-options.md](references/gitlab-mr-push-options.md)，再运行 `scripts/gitlab_mr_push.py`。不得读取或回显 Git 凭据。
+2. **选择接口与凭据**：先按 [references/local-credentials.md](references/local-credentials.md)
+   探测目标仓库本地凭据链；认证渠道按序复用，上一级不可用才看下一级：
+   ① 已安装且已登录的官方 CLI（GitHub gh、GitLab glab）；
+   ② 本地凭据链中可复用的平台 PAT + 官方 API（secret 经环境变量当次传入）；
+   ③ 官方 API + 用户已显式提供的 token；
+   ④ GitLab 浏览器 session + CSRF（[references/gitlab-mr-api.md](references/gitlab-mr-api.md)）；
+   ⑤ push-options（先读 [references/gitlab-mr-push-options.md](references/gitlab-mr-push-options.md)，
+   前置条件不变，再运行 `scripts/gitlab_mr_push.py`）。
+   全部不可用才向用户说明缺口并询问，不得未探测先索要 token。
+   先看本地 --help 与官方文档，不套用其他平台的 URL、参数或能力。
+   不得读取或回显 Git 凭据。
 3. **区分读写**：列表、差异、状态、日志和下载是读取；创建/评论/合并/关闭 PR/MR/Issue、
    触发 CI、上传/发布/删除 Release 和改设置是写入，只在用户明确授权范围内执行。
 4. **处理失败并复核**：401 核对认证，403 区分权限和限流，404 核对对象及私有访问权，
@@ -116,19 +131,23 @@ metadata:
    不用 `add -A` / `add .`；不暂存范围外文件；不 stash、reset、clean。
 4. **提交**：提交信息经用户给出或确认后 `git -C <repo> commit`；记录完整 hash。
    钩子失败时保留现场并报告，不加 `--no-verify`，不自动重试。
-5. **推送**：`git -C <repo> push <remote> <源分支>`，不带 `--force`。
+5. **推送**：`git -C <repo> push <remote> <源分支>`，不带 `--force`；
+   推送只依赖目标仓库本地凭据链，不需要用户提供 token（探测见 references/local-credentials.md）。
    推送后 `git -C <repo> ls-remote <remote> refs/heads/<源分支>` 核对远端 hash 与本地一致；
    不一致或被拒绝时报告，不改写历史。
 6. **创建 PR/MR**：按 remote 主机名路由——GitHub 创建 **PR**，GitLab 创建 **MR**，不混用称谓。
-   先探测官方 CLI（`gh --version` / `glab --version`）与登录态；CLI 缺失走官方 API；
-   GitLab 无 CLI/API token 时读 [references/gitlab-mr-api.md](references/gitlab-mr-api.md)，
+   先探测官方 CLI（`gh --version` / `glab --version`）与登录态，并按
+   [references/local-credentials.md](references/local-credentials.md) 探测目标仓库本地凭据链；
+   CLI 缺失走官方 API（token 优先取本地凭据链可复用 PAT，见 ②③ 渠道）；
+   GitLab 仍无可用 token 时读 [references/gitlab-mr-api.md](references/gitlab-mr-api.md)，
    可用已登录浏览器 session + CSRF 创建并回读。
    只有 CLI、API 和浏览器 session 均不可用时，才可在用户明确授权普通 Git push、
    用户确认同源同目标尚无现有 MR、且脚本前置条件满足时，使用
    [references/gitlab-mr-push-options.md](references/gitlab-mr-push-options.md) 与
    `scripts/gitlab_mr_push.py`。脚本只执行普通 push；不得删除/重建远端分支或 force push
    来绕过 up-to-date 停止条件。服务端未回显 MR URL/IID 或 push 失败时停止，不自动重试。
-   认证/权限缺失且无适用 push-options 路径时，说明阻塞；不自动安装 CLI、不扩大权限。
+   本地凭据链与上述全部认证渠道均不可用时，列出已探测渠道并询问用户替代方式；
+   不自动安装 CLI、不扩大权限、不重复索要已探测渠道的凭据。
    执行前展示并确认：平台、owner/repo、源分支、目标分支、标题；
    输入清单已逐项确认的展示即可，不重复追问。
    同源同目标请求已存在（查询命中或平台报已存在，如 GitLab 409 / GitHub 422）时
@@ -344,6 +363,9 @@ IDEA不显示Git时先验证IDE使用的Git，再检查Directory Mappings；不�
 - 「查看仓库状态并同步当前分支」→ 走通用 Git 工作流，不创建 worktree。
 - 「前端 D:/proj/web、后端 D:/proj/api 两个仓库的改动提交并提 PR/MR」→ 走跨工作空间工作流：
   逐仓库 `git -C` 核验现场，确认范围、分支、平台与授权后分步执行，按仓库分段汇报。
+- 「在 D:/work/api 提交 push 并创建 MR」→ 先按 local-credentials.md 探测该仓库本地凭据链
+  （remote 协议、credential.helper、SSH key、ls-remote 连通性），
+  push 与 MR 直接复用 B 目录已有登录态，不向用户索要 token。
 - 「把 D:/proj/api 同步到远程最新」→ 只是同步：不含提交、push 或创建 PR/MR，不进入写步骤。
 - 「查看 GitHub PR / GitLab MR / Gitee Issue」→ 走平台工作流，核对平台与读写授权。
 - 「raw 超时，读取仓库 schema」→ 读抓取参考，按 raw/CDN/API 回退并验证正文。
