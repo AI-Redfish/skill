@@ -14,6 +14,8 @@
 
 ## 操作步骤
 1. 核对 source_branch、target_branch 已存在于远端（`git ls-remote` 或 API）。
+   target_branch 必须经用户确认：可按仓库分支约定给猜测候选（推荐项 + 依据）交用户确认，
+   或由用户直接指定；禁止默认 release/main 等集成分支——合并目标可能是某个版本分支。
 2. 发起创建（以下均为占位符，不落盘凭据）：
 
 ```bash
