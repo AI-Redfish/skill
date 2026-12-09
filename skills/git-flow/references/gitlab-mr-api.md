@@ -1,11 +1,15 @@
 # GitLab MR 创建（无 CLI / 无 PRIVATE-TOKEN 场景）
 
 ## 内容与何时读
-内网 GitLab 实例既无 glab CLI、本地凭据链也无可复用 PAT（先按 local-credentials.md 探测），且用户未提供 PRIVATE-TOKEN 时，用「浏览器 web session + CSRF token + JSON body」调 GitLab API v4 创建 MR。适用于本 skill「代码托管平台工作流」中的 GitLab MR 写入任务。
+内网 GitLab 实例既无 glab CLI、本地凭据链也无可复用 PAT（先按 local-credentials.md 探测），且用户未提供 PRIVATE-TOKEN 时，用「web session + CSRF token + JSON body」调 GitLab API v4 创建 MR。session 来源二选一：
+- 用户已登录浏览器：提供登录 cookie（含 `_gitlab_session`）与页面 CSRF token；
+- **本地 credential helper 存有该站点账号密码（推荐优先探测）**：按 [local-credentials.md](local-credentials.md) 第 6 步程序化登录建立 session，无需用户手动提供 cookie（2026-12-09 实测可用）。
+
+适用于本 skill「代码托管平台工作流」中的 GitLab MR 写入任务。
 
 ## 前置
-- 用户已浏览器登录目标 GitLab，并能提供：登录 cookie（含 `_gitlab_session`）与页面 CSRF token。
-- CSRF token 获取：已登录页面 DevTools → Network 任一请求的 `X-CSRF-Token` 请求头，或页面 `meta[name=csrf-token]`。
+- 满足上方 session 来源之一；浏览器方式需：用户已浏览器登录目标 GitLab，并能提供：登录 cookie（含 `_gitlab_session`）与页面 CSRF token。
+- CSRF token 获取：已登录页面 DevTools → Network 任一请求的 `X-CSRF-Token` 请求头，或页面 `meta[name=csrf-token]`（程序化登录则从登录页与目标页响应中解析）。
 - 目标仓库 project id：项目首页/设置页可见，或 `GET /api/v4/projects?search=<name>` 查询。
 
 ## 操作步骤
