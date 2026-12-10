@@ -124,3 +124,25 @@ curl -s "http://${NACOS_SERVER_ADDR}/nacos/v1/ns/instance/list?serviceName=upms&
 | 失败拉起留下多个空/错误日志 | 首批命令错误即批量拉起 | 属本次临时产物，清理或在报告中列出 |
 | nacos 连接信息是构建期烘焟（bootstrap.yml `@key@`），换环境要重建？ | resource filtering 在 package 期替换 | 连接项可运行时覆盖：`-Dspring.cloud.nacos.discovery.*/config.*` 系统属性优先级高于烘焟值；jar 不用重建（已验证：同一 jar 注册到不同 nacos 成功） |
 | nacos 实例查询为空 | 服务注册发生在 Started 之后数秒 | 就绪判定后延迟几秒查询，空实例重试（≤4 次、间隔 3s） |
+
+## 上游模块改动后的 fat jar 产物验证（多模块 Maven）
+
+**适用**：多模块 Maven 项目中改动 common/framework 等上游模块后，打包并部署目标服务前；以及"修复已提交但部署后行为不变"的排查。
+
+**根因**：目标服务单模块打包（`-pl X` 不带 `-am`）从本地 Maven 仓库取上游模块 jar——本地仓旧 jar 进包，git 代码新但产物旧。跨机器部署时两台机器的本地仓都可能旧。
+
+**验证（30 秒，构建后必做）**：解包 fat jar 检查上游模块是否为本次新代码——读服务 jar 内 `BOOT-INF/lib/<上游模块>.jar`，再在其内读改动过的 `.class` 字节，搜本次新增的方法名/字符串：
+
+```python
+import zipfile
+svc = zipfile.ZipFile('<服务>/target/<服务>.jar')
+up = 'BOOT-INF/lib/common-monitor-1.0.0.jar'
+svc.extract(up, '<临时目录>')
+inner = zipfile.ZipFile('<临时目录>/' + up)
+cls = 'com/sinomis/common/monitor/subscribe/RuleSceneActionSubscriber.class'
+print('has new code:', b'hasUsableLocation' in inner.read(cls))  # 本次新增的方法名字符串
+```
+
+False 即旧包：`mvn clean install -pl <上游模块>` 后重新打包目标服务。跨机器部署失败反复出现时，第一嫌疑是构建机本地仓旧 jar，不是代码。
+
+**实例（2026-12-10，basic-platform-service）**：common-monitor 新增 `hasUsableLocation`（报警定位有效性修复）后，两台机器构建的 monitor-service.jar 均打入 14:41 的旧 common-monitor，导致报警联动修复"部署后不生效"多轮排查；zipfile 搜类字符串定位后重新 install 修复。
