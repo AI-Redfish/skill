@@ -1,10 +1,10 @@
 ---
 name: auto-browser-boss
-description: Boss直聘求职者端自动化，手动触发单次执行两个任务：①自动投简历——按 .env 筛选条件遍历搜索结果逐个点「立即沟通」，达到当日上限停止，支持两种模式：纯视觉模式（mss 截屏 + OS 级鼠标仿真，零 CDP/零连接，风控期可用，推荐）与 CDP 接管模式（风控降级后可用）；②自动回复消息——读取聊天页未读会话，按 FAQ 关键词匹配自动回复，答不了的记录并上报。当用户说「帮我投简历」「Boss直聘自动投递」「自动回复 Boss 消息」「看看哪些 HR 没回」时使用。WHEN NOT：招聘端（Boss 端）发职位；定时轮询与监听（skill 只单次执行，定时由用户自建）；iPhone、其他招聘平台（猎聘/拉勾等）。
+description: Boss直聘求职者端自动化，手动触发单次执行两个任务：①自动投简历——按 .env 筛选条件遍历搜索结果逐个点「立即沟通」，达到当日上限停止；支持纯视觉模式（零连接，风控期可用，推荐）与 CDP 接管模式（风控降级后可用）；②自动回复消息——读取聊天页未读会话，按 FAQ 关键词匹配自动回复，答不了的记录并上报。当用户说「帮我投简历」「Boss直聘自动投递」「自动回复 Boss 消息」「看看哪些 HR 没回」时使用。WHEN NOT：招聘端（Boss 端）发职位；定时轮询与监听（skill 只单次执行，定时由用户自建）；iPhone、其他招聘平台（猎聘/拉勾等）。
 compatibility: Windows + 本机 Chrome + uv（PEP 723 自动装依赖）；视觉模式另需 mss/opencv/pyautogui（自动装）且单显示器主屏运行；CDP 模式需专用 Chrome profile 已保存 Boss 登录态
 metadata:
   author: agent
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # auto-browser-boss — Boss直聘求职者自动投递与自动回复

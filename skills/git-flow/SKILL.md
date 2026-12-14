@@ -1,10 +1,10 @@
 ---
 name: git-flow
-description: 统一承接所有 Git 与代码托管平台相关操作，包括仓库克隆与同步、状态与历史检索、分支、提交、合并、rebase、标签、worktree、子模块、仓库迁移，以及 GitHub/GitLab/Gitee 等平台的 PR/MR、Issue、CI、Release、文档/README/schema 抓取与资产下载校验。当用户提到 git、仓库、分支、worktree、提交/推送、PR/MR、GitHub/GitLab/Gitee、Release 下载或 GitHub 文档抓取时使用；按任务路由加载对应流程，不把普通 Git/平台操作套用为 worktree 创建。
+description: 统一承接所有 Git 与代码托管平台相关操作：仓库克隆与同步、状态与历史检索、分支、提交、合并、rebase、标签、worktree、子模块、仓库迁移，以及 GitHub/GitLab/Gitee 等平台的 PR/MR、Issue、CI、Release、文档/README/schema 抓取与资产下载校验。当用户提到 git、仓库、分支、worktree、提交/推送、PR/MR、GitHub/GitLab/Gitee、Release 下载或文档抓取等话题时使用；按任务路由加载对应流程，不把普通 Git/平台操作套用为 worktree 创建。
 compatibility: worktree 脚本需 Python 3.9+ 纯标准库与 git ≥2.20，支持 Linux/macOS/Windows 与 WSL；抓取示例需 curl，JSON 解码用 Python；平台操作按需使用已安装的官方 CLI 或 API。
 metadata:
   author: AI-Redfish
-  version: "1.8.0"
+  version: "1.9.0"
 ---
 
 # git-flow — Git 与代码托管平台统一操作入口
@@ -292,7 +292,7 @@ IDEA不显示Git时先验证IDE使用的Git，再检查Directory Mappings；不�
 详细排查步骤（含中断恢复、残留清理、fetch 超时、WSL 路径）：
 读 <skill_dir>/references/troubleshooting.md，按 error_code 查表执行，不凭记忆猜测。
 
-## 实战坑（来自真实生产环境，必读）
+## worktree 实战坑（创建任务执行前核对）
 
 1. **检出超时**：万级文件仓库在 Windows/WSL 挂载盘（/mnt/d）上全量检出实测约
    6 分钟；工具调用超时 <900s 会导致进程被杀、目录被 git 回滚。**永远设置 ≥900s**

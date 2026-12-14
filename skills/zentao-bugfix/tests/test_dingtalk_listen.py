@@ -16,8 +16,8 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "dingtalk_listen.py"
-# 模块常量（ENV_FILE/LOG_DIR）在 import 时锚定 cwd：测试进程先切到临时目录，
-# 避免从 skill 目录跑单测时把 .agents/logs 写进 skill 目录内
+# 模块常量（ENV_FILE/NOTIFY_PATH）在 import 时锚定 cwd：测试进程先切到临时目录，
+# 避免从 skill 目录跑单测时把 .agents/ 下的配置/日志写进 skill 目录内
 TEST_CWD = tempfile.mkdtemp(prefix="dl_test_cwd_")
 atexit.register(shutil.rmtree, TEST_CWD, ignore_errors=True)
 _old_cwd = os.getcwd()
@@ -276,7 +276,10 @@ class TestConfigLocation(unittest.TestCase):
                 spec2.loader.exec_module(dl2)
                 base = Path(td).resolve()
                 self.assertEqual(dl2.ENV_FILE, base / ".agents" / "runtime" / ".env")
-                self.assertEqual(dl2.LOG_DIR, base / ".agents" / "runtime" / "logs")
+                self.assertEqual(dl2.log_dir(),
+                                 base / ".agents" / "out" / time.strftime("%Y%m%d") / "zentao-bugfix" / "logs")
+                self.assertEqual(dl2.NOTIFY_PATH,
+                                 base / ".agents" / "runtime" / "result-notifications.json")
                 # 不落在 skill 目录内（安装到 <工作空间>/.agents/runtime/skills/ 时会嵌套 .agents）
                 self.assertFalse(str(dl2.ENV_FILE).startswith(str(dl2.SKILL_DIR / ".agents")))
             finally:
@@ -733,7 +736,7 @@ class TestResultNotifications(unittest.TestCase):
                 self.assertTrue(notifier.publish(result2, "message:plain")["sent"])
                 args = send.call_args.args[0]
                 text = args[args.index("--text") + 1]
-            self.assertIn("失败原因：详见启动工作区 .agents/runtime/logs/ 下对应 fix 日志", text)
+            self.assertIn("失败原因：详见启动工作区 .agents/out/<YYYYMMDD>/zentao-bugfix/logs/ 下对应 fix 日志", text)
             self.assertIn("修复工作区：D:/work/ws7", text)
 
     def test_current_user_required(self):

@@ -83,7 +83,7 @@ python <skill_dir>/scripts/dingtalk_listen.py retry <bugId>
 
 同一仓库/分支和同一工作区均以持久锁互斥。绑定模式依次执行 prepare → 补全分析/方案 → ready → 修复 → report/补全 → finish。finish 执行验证、为一个 Bug 创建一个 commit、记录提交结果，然后释放锁。下一 Bug 才能开始。
 
-失败不自动清锁，监听器把后续等待任务保存在 `.agents/runtime/logs/pending-bugs.json`；可继续处理其他未占用的工作区。恢复前一 Bug 使用 retry 或 `prepare <bugId> --reuse`，沿用原始快照，避免把未完成修复误当开发改动。
+失败不自动清锁，监听器把后续等待任务保存在 `.agents/runtime/pending-bugs.json`；可继续处理其他未占用的工作区。恢复前一 Bug 使用 retry 或 `prepare <bugId> --reuse`，沿用原始快照，避免把未完成修复误当开发改动。
 
 绑定模式可以保留其他文件上的暂存、未暂存和未跟踪开发内容。自动修复不触碰已有变更文件；混合修改同一文件时暂停，不尝试猜测哪些行属于本 Bug。禁止全量暂存、自动 stash/reset、绕过 hook 或自动 push（auto_pr 开启时的 create-pr 除外，见下文）。
 

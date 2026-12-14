@@ -1,10 +1,10 @@
 ---
 name: auto-browser-invoice
-description: auto-browser 自动化系列之开发票：在本机真实 Chrome/Edge 上登录电子税务局（默认湖北 https://etax.hubei.chinatax.gov.cn:8443/）并为开具数电发票做准备。通过 CDP 附着真实浏览器绕开站点对 Playwright 自动化环境的检测，登录态持久化，一次人工登录长期复用。当用户想"登录电子税务局""检查税务局登录状态""开发票""开数电票""下载发票 PDF"时使用。当前版本（v0.1.0）支持登录建立与登录态检查；蓝字发票开具与 PDF 下载见路线图（M1/M2）。仅 Windows + 本机已装 Chrome/Edge。
+description: auto-browser 自动化系列之开发票：在本机真实 Chrome/Edge 上登录电子税务局（默认湖北 https://etax.hubei.chinatax.gov.cn:8443/）并为开具数电发票做准备；经 CDP 附着真实浏览器，登录态持久化，一次人工登录长期复用。当用户想"登录电子税务局""检查税务局登录状态""开发票""开数电票""下载发票 PDF"时使用。当前版本（v0.1.0）支持登录建立与登录态检查；蓝字发票开具与 PDF 下载见路线图（M1/M2）。仅 Windows + 本机已装 Chrome/Edge。
 compatibility: Windows 10/11；本机已装 Chrome（Edge 备选）；Python 3.10+；脚本经 uv run 运行并按 PEP 723 自动隔离安装 playwright（无需 playwright install 浏览器）；登录（扫码/账号/短信）必须人工完成，脚本只做导航、状态检测与等待。
 metadata:
   author: AI-Redfish
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # auto-browser-invoice — 电子税务局登录与开票自动化（真实浏览器 + CDP 附着）

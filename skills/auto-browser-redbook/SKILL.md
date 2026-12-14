@@ -1,10 +1,10 @@
 ---
 name: auto-browser-redbook
-description: auto-browser 自动化系列之小红书（RedNote）笔记沉淀：经 CDP 附着本机真实 Chrome，读取笔记页 window.__INITIAL_STATE__.note.noteDetailMap（SSR 全量数据）并以 DOM 提取兜底，抓取标题/作者/正文/图片/实况照片(Live Photo)/视频/话题标签，输出 note.md + 媒体的本地知识条目，并在同目录生成多模态总结 summary.md（Agent 读图片与视频抽帧；音频无转写工具时明确标注未读取）。当用户给小红书笔记链接并要求"保存/沉淀这篇笔记""抓取笔记正文/图片/视频""保存并总结"，要求抓取当前浏览器已打开的笔记页（--tab 模式，无需链接），或要求对已沉淀的条目目录"总结一下"时使用。WHEN NOT：批量采集/自动滚动/搜索遍历（本 skill 只处理用户主动指定的单篇，规避风控）；评论区抓取；裸链接（无 xsec_token）且浏览器未打开该笔记页——先在浏览器打开笔记或取带 token 的分享链接。仅 Windows + 本机已装 Chrome/Edge。
+description: auto-browser 自动化系列之小红书（RedNote）笔记沉淀：经 CDP 附着本机真实 Chrome，抓取笔记的标题/作者/正文/图片/实况照片(Live Photo)/视频/话题标签，输出 note.md + 媒体的本地知识条目，并在同目录生成多模态总结 summary.md（读不到的维度明确标注未读取）。当用户给小红书笔记链接并要求"保存/沉淀这篇笔记""抓取笔记正文/图片/视频""保存并总结"，要求抓取当前浏览器已打开的笔记页（--tab 模式，无需链接），或要求对已沉淀的条目目录"总结一下"时使用。WHEN NOT：批量采集/自动滚动/搜索遍历（本 skill 只处理用户主动指定的单篇，规避风控）；评论区抓取；裸链接（无 xsec_token）且浏览器未打开该笔记页——先在浏览器打开笔记或取带 token 的分享链接。仅 Windows + 本机已装 Chrome/Edge。
 compatibility: Windows 10/11；本机已装 Chrome（Edge 备选）；Python 3.10+；脚本经 uv run 运行并按 PEP 723 自动隔离安装 playwright（无需 playwright install 浏览器）；保存媒体无需 ffmpeg；视频画面总结需 ffmpeg（仅抽帧，缺失时视频维度标注未读取，不影响保存）；音频转写不在本 skill 内。
 metadata:
   author: AI-Redfish
-  version: "0.3.1"
+  version: "0.4.0"
 ---
 
 # auto-browser-redbook — 小红书笔记沉淀（真实浏览器 + CDP 附着）

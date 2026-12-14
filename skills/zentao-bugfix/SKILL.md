@@ -1,10 +1,10 @@
 ---
 name: zentao-bugfix
-description: 禅道 Bug 自动修复助手。给定 bugId 或 bug 链接，读取详情、评论与截图，按项目 config.json 分流规则中的 Bug ID 或标题关键字选择修复位置。分析时同时只读分析前端工作区（config 的 FRONTEND_WORKSPACES），并在分析报告中说明前端、后端或待确认归属；涉及数据库、Redis、消息队列等中间件时，按分析需要直接调用已配置 MCP 只读取证，连接不明确时才询问用户；无法确定时同时排查操作、配置、数据与环境原因，暂停代码修改，输出排查步骤和所需资料，等待用户补充。匹配时在指定开发工作区与分支顺序修复，每个 Bug 验证后独立提交；未匹配或规则冲突时创建独立 bugfix worktree，默认不提交。先落盘分析与方案，再修复和生成报告；分析、方案、修复报告均交付内容一致的 Markdown 与离线 HTML。匹配的工作区异常时在当前工作区生成 HTML 报告并自动打开浏览器。是否修复后自动推送并发起 PR（Pull Request）由 config.json 规则逐条配置（规则内 auto_pr 布尔值，优先于 .env 全局 AUTO_PR）。一次给出多个 bugId 时先分诊分组：命中规则的在绑定工作区串行修，其余按同类问题/同模块分组、每组独立 worktree 且预计改动文件不相交；为每组生成 handoff 与启动提示词，由用户选择手动多窗口并行、宿主子 Agent 自动并行或当前会话串行。定时轮询与钉钉监听触发由 AgentR「工作流」承担（本 skill 只提供单次执行入口，不含常驻监听或系统级定时）。当用户要求修复、定位或分析禅道 Bug，一次处理/批量/并行修复多个禅道 Bug，或配置其自动触发时使用。
+description: 禅道 Bug 自动修复助手。给定 bugId 或链接，读取详情/评论/截图，按项目 config.json 分流规则选择修复位置：命中规则在绑定工作区与分支修复、每个 Bug 验证后独立提交；未匹配或规则冲突时创建独立 bugfix worktree，默认不提交；批量 bugId 先分诊分组，各组独立 worktree 互不相交，支持手动并行/子 Agent 并行/串行执行。分析先行：先落盘分析与方案再修复；中间件取证按需调用已配置 MCP 只读；根因无法确定时暂停代码修改，输出排查步骤等待用户补充。报告交付内容一致的 Markdown 与离线 HTML；自动推送与 PR 由 config 规则逐条授权。定时轮询与钉钉监听由 AgentR「工作流」承担，本 skill 只提供单次执行入口。当用户要求修复、定位或分析禅道 Bug（单个/批量/并行）时使用。
 compatibility: Python 3.10+（可用 uv 隔离运行）、git；AI 需 Bash/Read/Edit/Write；结果通知需 dws，自动修复需已登录的 Agent CLI；中间件取证按需使用宿主已配置的 MCP，工具不可用时降级为只读检查指引。
 metadata:
   author: AI-Redfish
-  version: "2.13.0"
+  version: "2.14.0"
 ---
 
 # zentao-bugfix
@@ -325,9 +325,9 @@ python <skill_dir>/scripts/dingtalk_listen.py retry <bugId>
 
 **resolution 门槛（默认行为）**：自动入口只处理 `resolution` 为空（`""` 或 `null`）的 Bug；有值的直接跳过，不创建 worktree 或修复报告。字段缺失、类型异常或查询失败时停止并通知。人工强制处理用 `bugfix.py prepare --allow-resolved`。不自动修改禅道状态。
 
-**结果通知**：单次入口通过 dws 向当前登录用户本人发送跳过、成功、失败和首次等待结果。修复完成必须通知；消息包含 Bug ID、结果、修复 bugfix 的工作目录、可用报告路径、提交信息与 PR 链接；失败或等待时必须包含失败/等待原因（折叠空白、凭据打码并截断后的单行摘要），不写“只失败无原因”的通知。通知不包含 Bug 原文或未经脱敏的完整错误输出，完整日志仍在启动工作区 `.agents/runtime/logs/`。发送失败写入 `.agents/runtime/logs/result-notifications.json`，下次运行入口时补发。消息使用稳定幂等键。
+**结果通知**：单次入口通过 dws 向当前登录用户本人发送跳过、成功、失败和首次等待结果。修复完成必须通知；消息包含 Bug ID、结果、修复 bugfix 的工作目录、可用报告路径、提交信息与 PR 链接；失败或等待时必须包含失败/等待原因（折叠空白、凭据打码并截断后的单行摘要），不写“只失败无原因”的通知。通知不包含 Bug 原文或未经脱敏的完整错误输出，完整日志在启动工作区 `.agents/out/YYYYMMDD/zentao-bugfix/logs/`。发送失败写入 `.agents/runtime/result-notifications.json`，下次运行入口时补发。消息使用稳定幂等键。
 
-**修复链路（自动入口与手动一致）**：先确定性运行 prepare，再向 Agent 传入结果，Agent 不重复 prepare。Agent 正常退出后再次渲染三份 HTML，并校验本次 run_id、完整 MD、与当前正文一致的 HTML，以及绑定模式提交；HTML 缺失或过期均不能算成功。工作区异常不启动修复会话。auto_pr 开启的工作区（规则内 auto_pr=true 或 config AUTO_PR=on），绑定模式 finish 成功后运行 create-pr 自动发起 PR；PR 失败不影响提交结果，通知与汇报包含 PR 链接与 PR_STATUS。等待分支的 Bug 存 `.agents/runtime/logs/pending-bugs.json`，可用 `retry` 恢复。启动目录不同于 `TARGET_PROJECT_PATH` 时，配置（`.env` 与 config.json）从目标项目读取，异常 HTML 仍写启动目录。
+**修复链路（自动入口与手动一致）**：先确定性运行 prepare，再向 Agent 传入结果，Agent 不重复 prepare。Agent 正常退出后再次渲染三份 HTML，并校验本次 run_id、完整 MD、与当前正文一致的 HTML，以及绑定模式提交；HTML 缺失或过期均不能算成功。工作区异常不启动修复会话。auto_pr 开启的工作区（规则内 auto_pr=true 或 config AUTO_PR=on），绑定模式 finish 成功后运行 create-pr 自动发起 PR；PR 失败不影响提交结果，通知与汇报包含 PR 链接与 PR_STATUS。等待分支的 Bug 存 `.agents/runtime/pending-bugs.json`，可用 `retry` 恢复。启动目录不同于 `TARGET_PROJECT_PATH` 时，配置（`.env` 与 config.json）从目标项目读取，异常 HTML 仍写启动目录。
 
 ## 现场证据优先级
 

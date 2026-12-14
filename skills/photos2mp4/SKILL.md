@@ -1,10 +1,10 @@
 ---
 name: photos2mp4
-description: 将批量图片与背景音乐合成为 MP4 幻灯片视频：图片一图一页组装成 PPTX（40 种切换效果、每页停留时长、contain/cover/stretch 适配、跨页循环背景音乐、可选内容感知智能排序让照片切换衔接自然不突兀），再调用本机 PowerPoint 导出 MP4。当用户想把照片/图片做成视频、生成相册视频、幻灯片视频、图片轮播视频，要求对照片智能排序/按内容编排顺序，或要求给已有 PPTX 设置/修改切换效果、自动换片时间、导出 MP4 时使用。注意：导出 MP4 需 Windows + Microsoft PowerPoint 2010+（WPS 不支持）；仅生成 PPTX 无此限制。
+description: 将批量图片与背景音乐合成为 MP4 幻灯片视频：图片一图一页组装成 PPTX（切换效果、每页停留时长、图片适配、跨页循环背景音乐、可选智能排序让照片切换衔接自然），再调用本机 PowerPoint 导出 MP4。当用户想把照片/图片做成视频、生成相册视频、幻灯片视频、图片轮播视频，要求对照片智能排序/按内容编排顺序，或要求给已有 PPTX 设置/修改切换效果、自动换片时间、导出 MP4 时使用。注意：导出 MP4 需 Windows + Microsoft PowerPoint 2010+（WPS 不支持）；仅生成 PPTX 无此限制。
 compatibility: 用 uv 运行（uv run，脚本头部 PEP 723 声明依赖：python-pptx + pywin32(仅 Windows) + mutagen；photo_order.py 仅需 Pillow）；export / list-transitions 实测需 Windows + Microsoft PowerPoint 2010+；无 uv 且已装齐依赖时也可直接 python 运行。
 metadata:
   author: AI-Redfish
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # photos2mp4 — 批量图片 + 背景音乐 → MP4 视频

@@ -1,10 +1,10 @@
 ---
 name: pc-manager
-description: 电脑管家——Windows 清理与系统优化技能（复刻开源项目 GrClean 的清理设计与 optimizerDuck 的调优目录）。当用户想"清理电脑垃圾、给电脑体检、提高健康评分、清理微信/QQ 缓存、C 盘瘦身、找重复文件、找大文件、管理开机启动项、清理注册表、卸载软件及残留、管理右键菜单、查看磁盘 SMART 健康、清理旧驱动、清理回收站、定时自动清理、把大目录迁到其他盘、优化页面文件、管理系统还原点、关闭遥测/隐私优化、系统性能调优、关闭 Copilot/Recall、显卡延迟优化、关闭快速启动"时使用。内置 24 个安全加固的 PowerShell 脚本：扫描/删除分离、默认移入回收站、危险操作强确认、聊天记录数据库永久锁死、注册表删除前自动备份、调优项应用前自动备份且可逐项回滚。
+description: 电脑管家——Windows 清理与系统优化技能（复刻开源项目 GrClean 的清理设计与 optimizerDuck 的调优目录）。当用户想"清理电脑垃圾、体检提分、微信/QQ 缓存清理、C 盘瘦身、重复/大文件查找、启动项/注册表/右键菜单管理、软件卸载清残留、磁盘 SMART 健康、旧驱动/回收站清理、定时自动清理、大目录迁移、页面文件/还原点管理、隐私优化（关遥测/Copilot/Recall）、性能调优、显卡延迟优化、关闭快速启动"时使用。内置 24 个安全加固的 PowerShell 脚本：扫描/删除分离、默认移入回收站、危险操作强确认、聊天记录数据库永久锁死、注册表与调优项应用前自动备份且可逐项回滚。
 compatibility: 仅 Windows 10/11；Windows PowerShell 5.1+（系统自带，无需安装）；脚本已带 UTF-8 BOM；部分操作（Windows.old、HKLM 注册表、驱动删除、页面文件、还原点、系统调优的 HKLM/服务/任务项）需管理员权限，脚本会如实报错提示
 metadata:
   author: AI-Redfish
-  version: "1.2.0"
+  version: "1.3.0"
   replicated-from: github.com/graent/grclean（清理部分，源码逆向分析）；github.com/itsfatduck/optimizerDuck（调优目录，GPLv3，参数级移植）
 ---
 

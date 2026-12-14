@@ -1,10 +1,10 @@
 ---
 name: product-design
-description: 产品设计 skill——把想法、需求描述或 PRD 变成本地高保真 HTML 原型（Web 页面 + 移动端 App 界面），全程离线可用、浏览器直接打开。内置方法论：先建设计系统 DESIGN.md（色板/字体/组件/动效/反模式清单）作为唯一视觉基准，再按反 AI 味 taste 规则逐页生成自包含 HTML，支持多页面迭代建站（SITE.md + 页面清单推进）、已有原型调整、纯设计系统输出三种模式，附三视口（375/768/1440）截图验证。当用户说「设计一个 XX 页面」「画个原型」「出个设计稿」「高保真原型」「UI 设计」「产品设计」「做个 App 界面原型」「多页面原型/建站原型」「帮我改下这个原型」「生成设计系统」时使用。不适用于：需要后端的动态网站开发、把页面发布到公网（用 html-pages-publish）、PRD 评审（用 prd-review）、PRD 转后端技术文档（用 prd-techdoc）。
+description: 产品设计 skill——把想法、需求描述或 PRD 变成本地高保真 HTML 原型（Web 页面 + 移动端 App 界面），全程离线可用、浏览器直接打开。内置方法论：先建设计系统 DESIGN.md 作为唯一视觉基准，再按反 AI 味 taste 规则逐页生成自包含 HTML；支持多页面迭代建站、已有原型调整、纯设计系统输出三种模式。当用户说「设计一个 XX 页面」「画个原型」「出个设计稿」「高保真原型」「UI 设计」「产品设计」「做个 App 界面原型」「多页面原型/建站原型」「帮我改下这个原型」「生成设计系统」时使用。不适用于：需要后端的动态网站开发、把页面发布到公网（用 html-pages-publish）、PRD 评审（用 prd-review）、PRD 转后端技术文档（用 prd-techdoc）。
 compatibility: 核心流程零依赖（AI 直接生成 HTML，Python 脚本均为 3.9+ 纯标准库，python/uv run 均可）；screenshot.py 为可选增强（PEP 723 声明 playwright，复用本机已装 Chrome/Edge，无需额外装浏览器内核）；产物输出到运行时工作目录 .agents/out/YYYYMMDD/product-design/（非 git 托管）。
 metadata:
   author: AI-Redfish
-  version: "1.0.0"
+  version: "1.1.0"
   methodology-source: google-labs-code/stitch-skills（taste-design / design-md / enhance-prompt / stitch-loop，本地化改造）
 ---
 

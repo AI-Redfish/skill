@@ -52,10 +52,11 @@ Agent/模型选择优先级：命令行参数 > .env > 自动探测当前 pi 会
 
 退出码：0 成功；1 存在失败 Bug；2 配置/参数错误。
 
-排障日志（均在启动工作空间 .agents/runtime/logs/）：fix-<bugId>.log 含修复会话输出末尾
-与 [VERIFY] 产物校验结果（含 analysis_complete 分析先行校验；无头会话退出码 0 不代表
-流程完成，以本次 run_id、完整报告、绑定模式的 commit 为准）；result-notifications.json
-为结果通知发件箱；工作区异常 HTML 写启动目录 .agents 下。
+排障日志（启动工作空间 .agents/out/YYYYMMDD/zentao-bugfix/logs/，按日分目录）：
+fix-<bugId>.log 含修复会话输出末尾与 [VERIFY] 产物校验结果（含 analysis_complete 分析先行
+校验；无头会话退出码 0 不代表流程完成，以本次 run_id、完整报告、绑定模式的 commit 为准）；
+result-notifications.json 为结果通知发件箱（持久状态，存 .agents/runtime/ 下，跨日补发）；
+工作区异常 HTML 写启动目录 .agents 下。
 """
 import argparse
 import hashlib
@@ -84,7 +85,12 @@ _bug_api_spec.loader.exec_module(_bug_api)
 # start/status/stop 需在同一工作空间目录执行（pid/state 锚定启动目录）。
 BASE_DIR = Path.cwd().resolve()
 ENV_FILE = _routes.env_path(BASE_DIR)
-LOG_DIR = BASE_DIR / ".agents" / "runtime" / "logs"
+NOTIFY_PATH = BASE_DIR / ".agents" / "runtime" / "result-notifications.json"  # 持久发件箱，跨日补发
+
+
+def log_dir():
+    """排障日志目录：运行时工作空间按日产物目录 .agents/out/YYYYMMDD/zentao-bugfix/logs/。"""
+    return BASE_DIR / ".agents" / "out" / time.strftime("%Y%m%d") / "zentao-bugfix" / "logs"
 PROCESSED_MAX = 1000         # 结果通知发件箱已完成历史上限
 EXTRACT_TIMEOUT = 300        # 意图提取超时（秒）
 FIX_TIMEOUT = 7200           # 自动修复会话超时（秒）
@@ -125,8 +131,9 @@ def log(msg):
 
 
 def write_log(name, text):
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    with (LOG_DIR / name).open("a", encoding="utf-8") as f:
+    d = log_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    with (d / name).open("a", encoding="utf-8") as f:
         f.write(text if text.endswith("\n") else text + "\n")
 
 
@@ -264,7 +271,7 @@ def resolve_exe(name):
 
 def _prompt_file(prompt):
     """提示词落盘为临时文件（Windows .cmd 垫片会破坏含引号/换行的长 argv）。"""
-    d = LOG_DIR / "tmp"
+    d = log_dir() / "tmp"
     d.mkdir(parents=True, exist_ok=True)
     f = d / ("prompt-%d.txt" % int(time.time() * 1000))
     f.write_text(prompt, encoding="utf-8")
@@ -737,7 +744,7 @@ _NOTICE_REDACT = re.compile(
 
 
 def _notice_reason(text, limit=300):
-    """通知用的失败原因：折叠空白、凭据打码并截断；完整日志仍在 .agents/runtime/logs/。"""
+    """通知用的失败原因：折叠空白、凭据打码并截断；完整日志在启动工作区 .agents/out/<YYYYMMDD>/zentao-bugfix/logs/。"""
     compact = " ".join(str(text or "").split())
     compact = _NOTICE_REDACT.sub(lambda m: m.group(1) + m.group(2) + "***", compact)
     return compact[:limit] + ("…" if len(compact) > limit else "")
@@ -747,7 +754,7 @@ class ResultNotifier:
     """Durable outbox; stable dws idempotency keys, recipient pinned per result."""
 
     def __init__(self, path=None):
-        self.path = Path(path) if path else LOG_DIR / "result-notifications.json"
+        self.path = Path(path) if path else NOTIFY_PATH
         self.entries = _routes.read(self.path) if self.path.is_file() else {}
         self.recipient = None
         self.last_retry = 0
@@ -826,7 +833,7 @@ class ResultNotifier:
         elif not result.get("ok"):
             label = "等待原因" if outcome == "waiting" else "失败原因"
             reason = _notice_reason(result.get("error"))
-            lines.append(label + "：" + (reason or "详见启动工作区 .agents/runtime/logs/ 下对应 fix 日志"))
+            lines.append(label + "：" + (reason or "详见启动工作区 .agents/out/<YYYYMMDD>/zentao-bugfix/logs/ 下对应 fix 日志"))
         elif result.get("mode") == "worktree":
             lines.append("独立 worktree 已完成报告校验，代码未提交，待 review。")
         for field, title in (("bug_url", "禅道"), ("worktree", "修复工作区"), ("workspace", "修复工作区"),

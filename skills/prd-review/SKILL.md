@@ -1,11 +1,11 @@
 ---
 name: prd-review
-description: 审查和评审 PRD，支持文档梳理、问题审查、完整评审三种模式。支持链接、Word、PDF、Markdown、原型图及本地 HTML 原型，重点检查业务合理性、前后矛盾、跨模块一致性、原型与 PRD 一致性及可验收性。用户要求 PRD 评审、需求 review、找不合理/矛盾/缺失/歧义/风险或整理需求逻辑时使用。每次使用先提醒用户提供会议纪要或视频会议 AI 总结（无纪要时跳过），结合纪要与 PRD/原型一起分析。模式和范围已明确时直接执行，缺少必要信息时逐个提问。每次生成内容一致的 Markdown 与 HTML 报告，标题后先用简短需求概览说明核心目标、主流程与结果，适合时附简洁流程图；默认保存到当前 Agent 工作空间 .agents/out/YYYYMMDD/prd-review/PRD名称-HH-MM/（YYYYMMDD 为当天日期；HH:MM 的 Windows 兼容写法），分析及校验完成即用当前电脑默认浏览器自动打开 HTML。仅对 modao.cc 链接使用 modao-prd-links。
+description: 审查和评审 PRD，支持文档梳理、问题审查、完整评审三种模式。支持链接、Word、PDF、Markdown、原型图及本地 HTML 原型，重点检查业务合理性、前后矛盾、跨模块一致性、原型与 PRD 一致性及可验收性。用户要求 PRD 评审、需求 review、找不合理/矛盾/缺失/歧义/风险或整理需求逻辑时使用。每次使用先提醒用户提供会议纪要或视频会议 AI 总结（无纪要时跳过）。模式和范围已明确时直接执行，缺少必要信息时逐个提问。生成内容一致的 Markdown 与 HTML 报告，默认保存到当前 Agent 工作空间 .agents/out/YYYYMMDD/prd-review/PRD名称-HH-MM/（Windows 兼容写法），完成后自动用当前电脑默认浏览器打开 HTML。仅对 modao.cc 链接使用 modao-prd-links。
 compatibility:
   tools: [Bash, WebFetch, Read, Write, AskUserQuestion]
 metadata:
   author: AI-Redfish
-  version: "1.6.0"
+  version: "1.7.0"
 ---
 
 # `prd-review`

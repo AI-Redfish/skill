@@ -1,10 +1,10 @@
 ---
 name: auto-windows-dingding
-description: Windows 上通过钉钉官方 CLI「dws」（DingTalk Workspace CLI）完成三类操作。①发单聊消息：发送前用 dws auth status 检查登录；单人用 dws chat +dm（按姓名自动解析 openDingTalkId），多人逐一群发同一条消息用 dws chat +broadcast；姓名匹配到多人时先用 dws contact +lookup 按部门/职位区分再确认；发送结果以 JSON 输出核验，失败不自动重试。②读取 AI 听记（会议/妙记）并生成会议总结：用 dws minutes +search/+latest 定位会议，+detail 读取摘要、关键词、行动项，+transcript 读取逐字稿，AI 生成结构化 Markdown 总结写入运行时工作空间 .agents/out/YYYYMMDD/auto-windows-dingding/meetings/（非 git 托管产物目录）。③考勤周期工时核算并自动发送报告：配置保存在运行时工作空间 .agents/runtime/.env（键值配置，环境信息非产物；首次触发时询问用户并写入），运行 scripts/attendance_period_hours.py 经 dws 只读拉取排班/打卡/审批，核算全周期应需工时、截止今日应累计、实际打卡时长与逐日扣除休息后达标情况，报告默认经 dws 发给 .env 指定的单聊联系人（chat +dm）或群（chat +send-to-group）。当用户要求给钉钉联系人/同事发消息、发通知，要求读取、总结指定钉钉会议/听记，或询问考勤周期共需多少小时、应累计多少工时、实际打卡多久、每天扣除休息后是否达标、工时达标核对时使用。
+description: Windows 上通过钉钉官方 CLI「dws」完成三类操作：① 给钉钉联系人/同事发单聊消息（单人直发、多人逐一群发同一条消息，姓名歧义先按部门/职位区分再确认，失败不自动重试）；② 读取指定钉钉 AI 听记（会议/妙记），生成结构化 Markdown 会议总结写入运行时工作空间 .agents/out/YYYYMMDD/auto-windows-dingding/meetings/（非 git 托管产物目录）；③ 考勤周期工时核算并自动发送报告：配置保存在运行时工作空间 .agents/runtime/.env（首次触发时询问用户并写入），只读拉取排班/打卡/审批，核算全周期应需工时、截止今日应累计、实际打卡时长与逐日扣除休息后达标情况，报告发给 .env 指定的单聊联系人或群。当用户要求给钉钉联系人/同事发消息、发通知，读取、总结指定钉钉会议/听记，或询问考勤周期工时与达标核对时使用。
 compatibility: Windows 10/11；已安装并登录 dws CLI（dws.exe，默认在 %USERPROFILE%\.local\bin）；Python 3.7+（考勤核算脚本，要求 dws 在 PATH）；AI 需 Bash。
 metadata:
   author: AI-Redfish
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # auto-windows-dingding

@@ -260,9 +260,9 @@ class TestAutoEntry(Base):
         # 监听器把 ZENTAO_* 同步到目标 .env 并补 .gitignore
         self.assertIn("ZENTAO_PASSWORD=secret", self.fx.env_file().read_text(encoding="utf-8"))
         self.assertIn(".agents/runtime/.env", (self.fx.repo / ".gitignore").read_text(encoding="utf-8"))
-        logs = self.fx.listener / ".agents" / "runtime" / "logs"
+        logs = self.fx.listener / ".agents" / "out" / DATE / "zentao-bugfix" / "logs"
         self.assertTrue((logs / "fix-503.log").is_file())
-        sent = json.loads((logs / "result-notifications.json").read_text(encoding="utf-8"))
+        sent = json.loads((self.fx.listener / ".agents" / "runtime" / "result-notifications.json").read_text(encoding="utf-8"))
         self.assertTrue(sent and all(v.get("sent") for v in sent.values()))
 
     def test_s6_fix_from_message(self):

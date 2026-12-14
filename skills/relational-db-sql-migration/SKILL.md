@@ -1,10 +1,10 @@
 ---
 name: relational-db-sql-migration
-description: 为 basic-platform-service SQL 归档仓库创建、同步、审查或修复各关系型数据库的 Flyway SQL（已落地引擎：MySQL、Kingbase，可按扩展指引支持 PostgreSQL 等其他关系型库），并对字典表时间字段做预检与定位修复。适用于跨引擎同步、幂等新增或修改字段、幂等新增索引、修复目标引擎兼容性、去除源引擎专属语法（如 MySQL 反引号、JSON 反斜杠转义）、静态 SQL 校验、SQL 语法实测（生成后到指定验证环境实际执行一遍验证语法并强制回滚），以及字典表 create_time/update_time 固定时间（如 '2026-10-09 12:00:00'）改为 CURRENT_TIMESTAMP 的预检、定位修复与验证。当用户提到 Flyway 脚本、跨数据库迁移/同步、引擎兼容性、字典表时间字段、dict-time-check、check-dict-timestamp、SQL 时间写死、语法实测、执行验证、验证环境、测完回滚、增量序号、顺序号冲突、MR 占号等话题时使用。
+description: 为 basic-platform-service SQL 归档仓库创建、同步、审查或修复各关系型数据库的 Flyway SQL（已落地引擎：MySQL、Kingbase，其他关系型库按扩展指引支持），覆盖跨引擎同步、幂等新增或修改字段与索引、引擎兼容性修复、静态 SQL 校验、SQL 语法实测（生成后到指定验证环境实际执行验证语法并强制回滚），以及字典表固定时间字段（create_time/update_time 写死固定时间）改为 CURRENT_TIMESTAMP 的预检、定位修复与验证。当用户提到 Flyway 脚本、跨数据库迁移/同步、引擎兼容性、字典表时间字段、dict-time-check、check-dict-timestamp、SQL 时间写死、语法实测、执行验证、验证环境、测完回滚、增量序号、MR 占号等话题时使用。
 compatibility: 修复脚本为 Python 3.9+ 纯标准库（uv run 或 python 直跑）；预检依赖仓库内 scripts/ci/check-dict-timestamp.sh（bash）。适用于 basic-platform-service-sql 仓库（<engine>/<database>/ 归档结构，已落地 mysql/ 与 kingbase/）。
 metadata:
   author: AI-Redfish
-  version: "3.7.0"
+  version: "3.8.0"
 ---
 
 # 关系型数据库 SQL 迁移 — 多引擎 Flyway 归档编写与字典表时间字段治理

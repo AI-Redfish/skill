@@ -1,10 +1,10 @@
 ---
 name: work-experience-accumulate
-description: 汇总钉钉聊天、本人已解决的禅道 Bug、指定 Git 仓库分支修改和指定 Agent 工作空间会话，生成经过用户审核的工作经验沉淀草稿（附总结 HTML 报告），并通过钉钉与 AgentR 待办提醒审核；定时运行由 AgentR「工作流」承担（本 skill 只提供单次采集入口，不含系统级定时）。当用户要求定期复盘、工作经验积累、把近期工作沉淀为 skill、工作流、MCP 或知识库知识时使用。
+description: 汇总钉钉聊天、已解决禅道 Bug、指定 Git 仓库分支修改和 Agent 工作空间会话，生成经用户审核的工作经验沉淀草稿（附 HTML 报告），并通过钉钉与 AgentR 待办提醒审核；定时运行由 AgentR「工作流」承担（本 skill 只提供单次采集入口，不含系统级定时）。当用户要求定期复盘、工作经验积累、把近期工作沉淀为 skill、工作流、MCP 或知识库知识时使用。
 compatibility: Python 3.9+（Windows 原生或 WSL/Linux，仅标准库）、Git、dws；自动运行需要可用的 Agent CLI；AgentR 待办需要可访问的 AgentR Node 服务。
 metadata:
   author: AI-Redfish
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # work-experience-accumulate — 工作经验采集与沉淀草稿

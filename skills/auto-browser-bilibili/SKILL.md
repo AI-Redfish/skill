@@ -1,10 +1,10 @@
 ---
 name: auto-browser-bilibili
-description: auto-browser 自动化系列之 B 站（bilibili）视频沉淀：经 CDP 附着本机真实 Chrome，打开指定视频页，读取 window.__INITIAL_STATE__.videoData 与页面内 playurl API（自带登录 cookie，可拿账号可见最高画质），抓取标题/UP主/简介/标签/封面/分P列表与最高画质 DASH 音视频流，ffmpeg 合并为 video.mp4，输出 note.md + 媒体的本地知识条目。当用户给 B 站视频链接并要求"保存/下载这个视频""沉淀这个视频""抓取视频信息/封面/简介"时使用；也适合无法直接观看画面、需要本地留存后分析的场景。WHEN NOT：仅需标题/简介等元数据（一次 view API curl 即可，不必开浏览器）；需要音频转文字稿（先沉淀视频，再配合转写工具）；批量采集/自动浏览（本 skill 只处理用户主动指定的单篇链接，规避风控）。仅 Windows + 本机已装 Chrome/Edge。
+description: auto-browser 自动化系列之 B 站（bilibili）单篇视频沉淀：附着本机真实 Chrome 抓取标题/UP主/简介/标签/封面/分P与最高画质音视频（自带登录 cookie，可拿账号可见最高画质），合并为 MP4，输出 note.md + 媒体知识条目。当用户给 B 站视频链接并要求"保存/下载这个视频""沉淀这个视频""抓取视频信息/封面/简介"时使用；也适合无法直接观看画面、需要本地留存后分析的场景。WHEN NOT：仅需标题/简介等元数据（curl 即可）；需音频转文字稿（先沉淀再转写）；批量采集/自动浏览（只处理用户指定的单篇链接，规避风控）。仅 Windows + 本机已装 Chrome/Edge。
 compatibility: Windows 10/11；本机已装 Chrome（Edge 备选）；Python 3.10+；脚本经 uv run 运行并按 PEP 723 自动隔离安装 playwright（无需 playwright install 浏览器）；B 站音视频合并需系统 ffmpeg（winget install Gyan.FFmpeg，未装时保留分离流不阻塞）。
 metadata:
   author: AI-Redfish
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # auto-browser-bilibili — B 站视频沉淀（真实浏览器 + CDP 附着）

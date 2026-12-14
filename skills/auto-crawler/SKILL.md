@@ -1,10 +1,10 @@
 ---
 name: auto-crawler
-description: 基于 Scrapling 0.5.1 抓取网页与批量采集数据。用户说“爬这个网站”“抓列表和详情”“把网页转 Markdown”“分页采集后导出 CSV/JSON”“用 Scrapling 写爬虫”时使用。提供统一脚本，支持 HTTP、隐身浏览器、JS 渲染、同源并发爬虫及 JSON/JSONL/CSV/XML/Markdown 导出；复杂交互与断点续爬按 references 编写 Spider。不用于浏览器日常操作、登录代办、自动发消息、绕过访问授权或独立 MCP 服务部署。
+description: 基于 Scrapling 0.5.1 抓取网页与批量采集数据。用户说"爬这个网站""抓列表和详情""把网页转 Markdown""分页采集后导出 CSV/JSON""用 Scrapling 写爬虫"时使用。提供统一脚本，支持 HTTP、隐身浏览器、JS 渲染、同源并发爬虫及多种格式导出；复杂交互与断点续爬按 references 编写 Spider。不用于浏览器日常操作、登录代办、自动发消息、绕过访问授权或独立 MCP 服务部署。
 compatibility: Python 3.10+、uv；依赖由 PEP 723 固定为 scrapling[fetchers,shell]==0.5.1；浏览器模式需安装 Chromium。支持 Windows/Linux/macOS，实际验证范围以测试报告为准。
 metadata:
   author: AI-Redfish
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # auto-crawler — 网页采集与结构化导出

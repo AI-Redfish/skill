@@ -1,10 +1,10 @@
 ---
 name: skill-creator-plus
-description: 创建、编写、评审、测试、优化和打包 agent skill（技能）的元技能，自带全套脚本（编写规范、机器检查清单、AI 双评审与 95% 置信度门禁、触发率评估、description 优化、基准对比、测试报告、打包）。当用户想从零创建一个新 skill，把当前的流程或对话沉淀成可复用的 skill，修改、增强、重构或评审已有 skill（目录结构、SKILL.md 写法、description 不触发或误触发），跑触发评估或基准测试，优化 skill 的 description，或要一份 skill 测试报告时使用。用户说「帮我写一个 skill」「做一个/创建一个技能」「把这个流程做成 skill」「评审/测试这个 skill」「优化 description」「验证触发率」时都应使用。不适用于单纯询问 skill 概念或规范的问答（如 frontmatter 字段限制、name 命名规则、SKILL.md 格式），也不用于 Chrome 扩展、MCP server、普通脚本等非 skill 的开发——这类请求直接回答或按对应技能处理。
+description: 创建、编写、评审、测试、优化和打包 agent skill（技能）的元技能，自带全套配套脚本与强制质量门禁（AI 双评审、95% 置信度）。当用户想从零创建新 skill、把当前流程或对话沉淀成可复用 skill，修改、增强、重构或评审已有 skill（结构、写法、description 不触发或误触发），跑触发评估或基准测试，优化 description，或要一份 skill 测试报告时使用。用户说「帮我写一个 skill」「做一个/创建一个技能」「把这个流程做成 skill」「评审/测试这个 skill」「优化 description」「验证触发率」时都应使用。不适用于单纯询问 skill 概念或规范的问答（如 frontmatter 字段限制、SKILL.md 格式），也不用于 Chrome 扩展、MCP server、普通脚本等非 skill 开发。
 compatibility: Python 3.10+；脚本纯标准库（`quick_validate.py` 的 PyYAML 为可选，缺失时走内置降级，或 `uv run --with pyyaml`）；触发评估与 description 优化需 Pi CLI（`pi -p`）并已登录；打包/校验/基准/评审页离线可用。原 skill-creator 已并入本 skill，无需安装任何外部 skill。
 metadata:
   author: AI-Redfish
-  version: "2.0.0"
+  version: "2.1.0"
   merged-from: AI-Redfish/skill 的 skills/skill-creator（原 anthropics/skills skill-creator），2026-11-30
 ---
 

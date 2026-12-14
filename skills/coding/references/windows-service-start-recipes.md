@@ -4,7 +4,7 @@
 > 适用范围：Windows 10/11 + Git Bash 调用 PowerShell；JVM 服务与 Node dev server。其他平台按同等原则（脱离会话、隐藏窗口、日志与 PID 可追踪、有界轮询）自行选型。
 > 来源：2026-12-02 共享租赁联调启动验证通过；2026-12-03 脚本化启动实战补充；2026-12-04 重新编译确认规则补充；对应 SKILL.md「按需编译与脚本化启动」第 0–12 条。本文不含凭据。
 >
-> 脚本契约：每个服务一个 `<运行时工作空间>/.agents/runtime/<原仓库名>/<服务名>.ps1`，统一接收必填 `-RepoDir <目标代码目录>`、`-Action start|stop|status` 与可选 `-Rebuild`（仅 `start`：停止→clean→编译→启动）。同仓库 worktree 共用脚本；脚本验证 Git 顶层与原仓库名一致，不写死 worktree 绝对路径。禁止跨服务聚合启停脚本，也不在被测仓库/worktree 写 `.agents/runtime/`。日志与 PID 位于 `<运行时工作空间>/.agents/runtime/<原仓库名>/logs/<worktree目录名>/`，项目凭据在同目录 `<原仓库名>/.env`。
+> 脚本契约：每个服务一个 `<运行时工作空间>/.agents/runtime/<原仓库名>/<服务名>.ps1`，统一接收必填 `-RepoDir <目标代码目录>`、`-Action start|stop|status` 与可选 `-Rebuild`（仅 `start`：停止→clean→编译→启动）。同仓库 worktree 共用脚本；脚本验证 Git 顶层与原仓库名一致，不写死 worktree 绝对路径。禁止跨服务聚合启停脚本，也不在被测仓库/worktree 写 `.agents/runtime/`。PID 位于 `.agents/runtime/<原仓库名>/`（`<服务名>-<worktree目录名>.pid`）；运行与构建日志写运行时工作空间 `.agents/out/YYYYMMDD/coding/logs/<worktree目录名>/`；项目凭据在同目录 `<原仓库名>/.env`。
 
 ## 1. 启动前现场核验
 
@@ -70,7 +70,7 @@ launch() { local b64; b64=$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base
 
 启停入口是当前运行时工作空间 `.agents/runtime/<原仓库名>/<服务名>.ps1`，每个服务一个脚本，参数为 `-RepoDir <目标代码目录>`（必填）、`-Action start|stop|status` 与可选 `-Rebuild`。脚本应从 `-RepoDir` 解析 Git 顶层，并拒绝仓库名与 `<原仓库名>` 不一致的目标；同仓库 worktree 共用一套脚本，不将绝对 worktree 路径写入脚本。禁止跨服务聚合启停脚本；可以共享 `common.ps1`。
 
-日志与 PID 保存到当前运行时工作空间 `.agents/runtime/<原仓库名>/logs/<worktree目录名>/`，`-Rebuild` 的构建日志写同目录 `<服务名>-build-<yyyyMMdd-HHmmss>.log`。停止服务时，必须同时核对目标端口的 owning process 与进程命令行，二者均确认属于该服务后才停止；PID 文件仅作定位参考。归属不清时不停止，并报告阻塞。
+PID 保存到 `.agents/runtime/<原仓库名>/<服务名>-<worktree目录名>.pid`；运行日志写运行时工作空间 `.agents/out/YYYYMMDD/coding/logs/<worktree目录名>/`，`-Rebuild` 的构建日志写同目录 `<服务名>-build-<yyyyMMdd-HHmmss>.log`。停止服务时，必须同时核对目标端口的 owning process 与进程命令行，二者均确认属于该服务后才停止；PID 文件仅作定位参考。归属不清时不停止，并报告阻塞。
 
 重新编译规则：执行 `start` 前先向用户确认是否需要重新编译（一次一问）；用户在请求中已明确说明时不重复问；用户未说明或未答复时按不重新编译执行（默认），直接用现有产物启动，不得在用户未要求时擅自 clean/编译。用户要求时加 `-Rebuild`：后端 停止→`mvn -B -pl <模块> -am clean package -DskipTests -Dmaven.gitcommitid.skip=true`→启动；前端 operation-preview 停止→低内存 `vite build`（`GOMAXPROCS=1`，`NODE_OPTIONS=--max-old-space-size=768 --max-semi-space-size=32`，自动清空 dist）→preview。运行中的 jar 被 JVM 占用会导致 clean 失败，故先按停止规则停止（句柄释放延迟见第 8 节）；编译成功才启动，失败不启动并以退出码 5 返回构建日志路径；编译按内存预算串行，不与其他构建或批量启动并行。
 

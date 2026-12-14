@@ -1,10 +1,10 @@
 ---
 name: html-pages-publish
-description: 把用户描述的想法一键生成为自包含静态 HTML 页面，并同步推送到用户的代码托管仓库（gitee/gitcode/github），配合 Pages 服务暴露公网访问；也可通过 HTTP 接口上传到 AgentR 共享 store，获得本机/局域网永久访问链接，支持一个仓库托管多个页面并自动维护根导航页。当用户说「帮我做个页面/网页并发布出去」「生成 HTML 同步到 gitee/gitcode 仓库」「把页面部署到 Pages 让我能公网访问」「发布到 AgentR/在 AgentR 里访问这个页面」「更新/删除已发布的某个页面」「给页面仓库建导航首页」时使用本 skill。不处理需要后端/数据库的动态网站，不处理站点构建框架（Jekyll/VitePress 等）的编译流程。
+description: 把用户描述的想法一键生成为自包含静态 HTML 页面，并同步推送到用户的代码托管仓库（gitee/gitcode/github）配合 Pages 服务暴露公网访问；也可上传到 AgentR 共享 store 获得本机/局域网永久访问链接；支持一个仓库托管多个页面并自动维护根导航页。当用户说「帮我做个页面/网页并发布出去」「生成 HTML 同步到 gitee/gitcode 仓库」「把页面部署到 Pages 让我能公网访问」「发布到 AgentR/在 AgentR 里访问这个页面」「更新/删除已发布的某个页面」「给页面仓库建导航首页」时使用本 skill。不处理需要后端/数据库的动态网站，不处理站点构建框架（Jekyll/VitePress 等）的编译流程。
 compatibility: 脚本 Python 3.9+ 纯标准库（python/python3 直跑，零安装）；需 git ≥2.20 且已配置对目标仓库的推送凭证（HTTPS 凭证或 SSH 公钥）；Windows/macOS/Linux 均可。
 metadata:
   author: AI-Redfish
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # html-pages-publish — AI 生成 HTML 页面并同步到仓库 Pages 公网访问
@@ -17,7 +17,7 @@ metadata:
    → 输出站点入口 URL 与本次页面 URL（+出口平台注意事项）
 ```
 
-## 关键事实与平台选择（必须先读，最高优先级）
+## 关键事实与平台选择（发布/初始化任务先读）
 
 1. **两条出口，按用户需求选**：
    - **公网访问** → git 类 provider（gitcode/github/gitee），走仓库 + Pages 服务；

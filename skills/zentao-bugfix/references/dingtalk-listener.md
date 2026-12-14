@@ -34,9 +34,9 @@
 1. prepare 前只读查询禅道当前 `resolution`：只有为空（`""` / `null`）的 Bug 进入自动修复；有值跳过；字段缺失、类型异常或查询失败时停止并通知。人工强制处理用 `bugfix.py prepare --allow-resolved`。不自动修改禅道状态。
 2. 先确定性运行 prepare，再向 Agent 传入结果，Agent 不重复 prepare。
 3. Agent 正常退出后再次渲染三份 HTML，校验本次 run_id、完整 MD、与当前正文一致的 HTML，以及绑定模式提交；HTML 缺失或过期不算成功。
-4. 工作区异常不启动修复会话。等待分支的 Bug 存 `.agents/runtime/logs/pending-bugs.json`，用 `retry` 恢复。
+4. 工作区异常不启动修复会话。等待分支的 Bug 存 `.agents/runtime/pending-bugs.json`，用 `retry` 恢复。
 5. 修复完成后推送分支并发起 PR 由目标项目 `config.json` 规则与 `.env` 决定（规则内 `auto_pr` 布尔值按 workspace 逐规则配置，缺省回退 `.env` 的 `AUTO_PR`，默认 off）：开启时 finish 成功后运行 `bugfix.py create-pr <bugId>` 自动推送并创建 PR，PR 失败不影响已提交修复，通知与汇报包含 PR 链接与 PR_STATUS；未开启时不 push。详见 [routing.md](routing.md)「自动发起 Pull Request」。
-6. 结果经 dws 单聊通知当前登录用户本人（跳过/成功/失败/首次等待）；消息含 Bug ID、结果、修复 bugfix 的工作目录、报告路径、提交信息，以及失败/等待原因（折叠空白、凭据打码并截断后的单行摘要，无原因时指引查看 `.agents/runtime/logs/` 日志）；不含 Bug 原文或未经脱敏的完整错误输出。发送失败写 `.agents/runtime/logs/result-notifications.json`，下次运行入口时补发；消息使用稳定幂等键。
+6. 结果经 dws 单聊通知当前登录用户本人（跳过/成功/失败/首次等待）；消息含 Bug ID、结果、修复 bugfix 的工作目录、报告路径、提交信息，以及失败/等待原因（折叠空白、凭据打码并截断后的单行摘要，无原因时指引查看 `.agents/out/YYYYMMDD/zentao-bugfix/logs/` 日志）；不含 Bug 原文或未经脱敏的完整错误输出。发送失败写 `.agents/runtime/result-notifications.json`，下次运行入口时补发；消息使用稳定幂等键。
 7. 启动目录不同于 `TARGET_PROJECT_PATH` 时，键值配置与分流规则从目标项目（`.agents/runtime/.env`、`.agents/runtime/.config/zentao-bugfix/config.json`）读取，`ZENTAO_*` 自动 upsert 到目标 `.env`，异常 HTML 仍写启动目录。
 
 ## 配置（启动工作空间 `.agents/runtime/.env`）
@@ -72,10 +72,10 @@
 `{"is_bugfix": bool, "bug_id": "数字|null", "reason": "..."}`；解析端容忍 markdown
 围栏与前后杂文。超时：提取 300s、修复 7200s。
 
-## 日志（启动工作空间 `.agents/runtime/logs/`）
+## 日志（启动工作空间 `.agents/out/YYYYMMDD/zentao-bugfix/logs/`，按日分目录）
 
 - `fix-<bugId>.log`：修复会话输出末尾与 `[VERIFY]` 产物校验结果（含 analysis_complete 分析先行校验；无头会话退出码 0 不代表流程完成，以本次 run_id、完整报告、绑定模式的 commit 为准）。
-- `result-notifications.json`：结果通知发件箱（先落盘再查投递状态；查询失败不重复创建发送任务）。
+- 持久状态不进日志目录：`result-notifications.json`（结果通知发件箱，先落盘再查投递状态；查询失败不重复创建发送任务）与 `pending-bugs.json` 存启动工作空间 `.agents/runtime/` 下，跨日补发/恢复不受日志按日目录影响。
 - 工作区异常 HTML 写启动目录 `.agents/` 下。
 
 ## 前置条件与已知限制

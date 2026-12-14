@@ -1,10 +1,10 @@
 ---
 name: coding-review
-description: 通用 coding-review（代码审查）规范，持续迭代中。两种审查模式：① 变更审查——基于 Git diff 的行级审查，集成阿里开源 ocr CLI（open-code-review）做确定性文件筛选与规则匹配，适合代码变更、增量复查、提交前自查；② 全量静态安全审查——BPS（basic-platform-service，Java 多模块 + Redis/MySQL/RocketMQ/MinIO）专项：Redis 滥用（KEYS 命令/永久 key/凭据硬编码）、MySQL 事务与 SQL 注入面、索引核对（对照 basic-platform-service-sql 归档）、前后端接口抽查（对照 wukong 前端仓库）、MQ 中间件及自主扩展角度（上传下载、日志泄漏、依赖停维、越权抽查），产出双格式（Markdown + HTML）审查报告到 .agents/out/YYYYMMDD/coding-review/。当用户要求"代码审查""code review""coding review""变更审查""diff 审查""检查这次改动""增量复查""检查项目安全隐患""安全审查""代码安全扫描""审查 Redis/MySQL/MQ 使用是否不当""核对索引是否缺失"时使用。不适用于：运行时渗透测试（无运行环境探测）、依赖漏洞 CVE 全量比对（需联网 OSV/NVD）、修复代码本身（审查通过后由用户另行安排修复）。
+description: 通用 coding-review（代码审查）规范，持续迭代中。两种审查模式：① 变更审查——基于 Git diff 的行级审查，集成阿里开源 ocr CLI（open-code-review）做确定性文件筛选与规则匹配，适合代码变更、增量复查、提交前自查；② 全量静态安全审查——面向 BPS（basic-platform-service，Java 多模块 + Redis/MySQL/RocketMQ/MinIO）专项，覆盖 Redis 滥用、MySQL 事务与 SQL 注入面、索引核对、前后端接口抽查、MQ 中间件及自主扩展角度，产出双格式（Markdown + HTML）审查报告到 .agents/out/YYYYMMDD/coding-review/。当用户要求"代码审查""code review""变更审查""diff 审查""检查这次改动""增量复查""检查项目安全隐患""安全审查""代码安全扫描""审查 Redis/MySQL/MQ 使用是否不当""核对索引是否缺失"时使用。不适用于：运行时渗透测试（无运行环境探测）、依赖漏洞 CVE 全量比对（需联网 OSV/NVD）、修复代码本身（审查通过后由用户另行安排修复）。
 compatibility: 变更审查模式优先使用 `ocr` CLI（`npm install -g @alibaba-group/open-code-review`，需 Git >= 2.41）；未安装时降级为纯 git diff + 本规范流程。BPS 安全专项依赖 scripts/check-missing-indexes.py 等脚本（Python 3.9+ 纯标准库）；索引核对需本地存在 D:/develop/project/basic-platform-service-sql 归档仓库；接口抽查需前端仓库 D:/develop/project/wukong。适用于 BPS 主仓库 release 或 dev 分支基线。
 metadata:
   author: AI-Redfish
-  version: "3.0.0"
+  version: "3.1.0"
   source: v2.x 三轮 BPS 安全审查沉淀（基线 release@1d2cf4e513，已验证可复现）；v3.0 参考阿里开源 alibaba/open-code-review——方法论（精准优先、两段式规则、确定性流程）与工具（ocr CLI 委托模式集成）。
 ---
 

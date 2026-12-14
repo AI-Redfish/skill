@@ -1,10 +1,10 @@
 ---
 name: auto-mobile
-description: auto-mobile 系列之安卓手机控制：智能体从 Windows 电脑操控 Android 真机——打开指定 App、按页面内容点击/输入/滑动、读取页面元素树、截图。经 USB（默认）或 WiFi 连接，手机端跑 uiautomator2 服务（ATX），电脑端 uv 项目脚本 android_ctl.py 子命令式调用。当用户想"帮我在手机上打开 XX""点一下手机上的 XX""在手机 XX App 里输入""看看我手机当前屏幕""把手机页面内容读给我""自动化操作我的安卓手机"时使用。WHEN NOT：iPhone（走 WDA 路线，本 skill 暂不含）；批量群控多台设备；未授权操作他人设备。仅 Windows + Android 真机（已开 USB 调试）+ uv。
+description: auto-mobile 系列之安卓手机控制：智能体从 Windows 电脑操控 Android 真机——打开指定 App、按页面内容点击/输入/滑动、读取页面元素树、截图；经 USB（默认）或 WiFi 连接。当用户想"帮我在手机上打开 XX""点一下手机上的 XX""在手机 XX App 里输入""看看我手机当前屏幕""把手机页面内容读给我""自动化操作我的安卓手机"时使用。WHEN NOT：iPhone（本 skill 暂不含）；批量群控多台设备；未授权操作他人设备。仅 Windows + Android 真机（已开 USB 调试）+ uv。
 compatibility: 仅 Windows + Android 真机（荣耀 GT / MagicOS 已实测，原生安卓通用）；需手机开 USB 调试并授权电脑；电脑需 adb（winget Google.PlatformTools）与 uv；首次使用跑 `uv run python -m uiautomator2 init`，MagicOS 上手机须亮屏解锁并点「允许」安装确认。
 metadata:
   author: AI-Redfish
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # auto-mobile — 安卓手机控制（uiautomator2，按页面内容操作）
