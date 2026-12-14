@@ -4,7 +4,7 @@ description: 统一承接所有 Git 与代码托管平台相关操作：仓库�
 compatibility: worktree 脚本需 Python 3.9+ 纯标准库与 git ≥2.20，支持 Linux/macOS/Windows 与 WSL；抓取示例需 curl，JSON 解码用 Python；平台操作按需使用已安装的官方 CLI 或 API。
 metadata:
   author: AI-Redfish
-  version: "1.9.0"
+  version: "1.9.1"
 ---
 
 # git-flow — Git 与代码托管平台统一操作入口
@@ -87,7 +87,8 @@ metadata:
    ① 已安装且已登录的官方 CLI（GitHub gh、GitLab glab）；
    ② 本地凭据链中可复用的平台 PAT + 官方 API（secret 经环境变量当次传入）；
    ③ 官方 API + 用户已显式提供的 token；
-   ④ GitLab 浏览器 session + CSRF（[references/gitlab-mr-api.md](references/gitlab-mr-api.md)）；
+   ④ GitLab 浏览器 session + CSRF（[references/gitlab-mr-api.md](references/gitlab-mr-api.md)；
+   中文标题/描述必须按 gitlab-mr-api.md 的 ASCII 转义配方发送）；
    ⑤ push-options（先读 [references/gitlab-mr-push-options.md](references/gitlab-mr-push-options.md)，
    前置条件不变，再运行 `scripts/gitlab_mr_push.py`）。
    全部不可用才向用户说明缺口并询问，不得未探测先索要 token。
