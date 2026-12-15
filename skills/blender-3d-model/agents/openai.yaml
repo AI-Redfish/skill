@@ -1,4 +1,0 @@
-interface:
-  display_name: "Blender 3D 建模"
-  short_description: "用 Blender 制作可编辑的静态模型，生成预览并验证 GLB 导出"
-  default_prompt: "使用 $blender-3d-model 创建一盏黄铜台灯，交付可编辑的 Blender 工程、GLB 和预览图。"
