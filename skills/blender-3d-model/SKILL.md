@@ -2,7 +2,7 @@
 name: blender-3d-model
 description: 用 Blender 根据文字、参考图或现有工程创建、修改和导出可编辑的静态 3D 模型。适用于产品、道具、家具、建筑和角色手办，支持 Blender MCP 实时调整、后台批量建模、多角度预览、.blend 保存和 GLB 回读校验。用户说“帮我做个三维模型”“用 Blender 建模”“把这个手办换个姿势”“只导出这个集合”时使用。仅需二维效果图、视频剪辑或单纯安装软件时不适用。
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Blender 静态建模
@@ -11,9 +11,16 @@ metadata:
 
 ## 选择入口
 
-- **新模型**。从 [starter.py](scripts/starter.py) 复制一份到项目，修改 `build(group)`。内置台灯只用于试跑。按目标重新设计主体、比例、独立零件和材质。产品、角色、文字浮雕的造型方法见 [造型与验收](references/modeling.md)。
+- **角色或手办**。先读[角色成品验收](references/modeling.md)和[连续曲面示例](examples/piccolo-figurine.py)。复用 [figurine_kit.py](scripts/figurine_kit.py)，只重写目标角色的 build(group)，不复制函数或给示例换色交付。旧脚本若自带 capsule_limb，改用 fk.capsule_limb；不要复用旧函数。几何输入统一用毫米。
+- **其他新模型**。从 [starter.py](scripts/starter.py) 复制一份到项目，修改 `build(group)`。内置台灯只用于试跑。按目标重新设计主体、比例、独立零件和材质。产品、角色、文字浮雕的造型方法见 [造型与验收](references/modeling.md)。
 - **已有文件**。先看源工程的活动场景、集合层级、修改器和单位。需要编辑时在副本上操作。只导出、换角度时复用现有几何，使用下方的集合导出命令。
 - **用户希望在当前窗口看改动**。先读 [MCP 与窗口选择](references/live.md)。核对目标文件和未保存状态，使用可用的 Blender MCP 工具调整。独立后台脚本只用于后台进程。区分已在窗口生效、已保存到磁盘和仅生成了副本。
+
+## 角色成品验收（两个发布脚本均适用）
+
+1. 按参考或描述确定角色版本、剪影、姿态和识别特征。先用 loft 和 sweep 做连续主体与肢体，贴面细节用 surface_patch。除明确的分节风格，禁止用独立球串、悬浮五官或球体拳头充当完成品。
+2. 分件全身像在命名完成后调用 fk.contacts，逐侧登记头颈、肩至手、髋至脚及支撑点。故意离地或连成一个网格的部位无需虚构接触。发布日志 checked 应包含声明的数量。仅检查已登记的接触对，不能据此断言角色完整。
+3. 先仅输出 PNG，亲自检查 front、right、back、hero 和面部近景。缺件、悬浮、叠片、明显穿插、关键特征不符均退回建模；同类问题连续两轮未改善就更换造型方法。未通过或无法看图时，说明缺项，只报告预览状态，不标为成品。文件回读通过不能代替视觉验收。
 
 ## 快速生成
 
@@ -28,7 +35,7 @@ $B = (Get-ChildItem "$env:ProgramFiles\Blender Foundation\Blender 4.5\blender.ex
 挑选空闲的脚本名，已有建模脚本就复用。角色手办类新脚本可直接导入 [figurine_kit.py](scripts/figurine_kit.py)：定义 `build(group)` 后调用 `fk.run(build)`，无需复制助手函数。包装脚本 [run-build.ps1](scripts/run-build.ps1) 自动定位 blender.exe 并组装 finish.py 参数：`-BuildScript .\build-model.py -Out .\work\look01 -Preview`。编辑 `build-model.py` 后从低采样预览开始。命令按顺序执行，先建模，再取景和导出。`--` 后是 [finish.py](scripts/finish.py) 的参数。
 
 ```powershell
-& $B --background --factory-startup --disable-autoexec --python-exit-code 1 --python .\build-model.py --python "$S\scripts\finish.py" -- --out .\work\look01 --formats png --views hero right back --size 448 --samples 4
+& $B --background --factory-startup --disable-autoexec --python-exit-code 1 --python .\build-model.py --python "$S\scripts\finish.py" -- --out .\work\look01 --formats png --views hero front right back --size 448 --samples 4
 ```
 
 打开预览，按轮廓、接触、材质和构图逐项修正。最终输出换用新文件名前缀。默认生成可编辑工程、GLB 和一张主视图。只交付用户需要的格式。

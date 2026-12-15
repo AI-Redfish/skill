@@ -1,7 +1,7 @@
 """Reusable character-figurine helpers for background Blender builds.
 
 Import this module from a build script, define build(group) with these
-helpers, then call run(build). Replaces copying the helper block from
+helpers, then call run(build). See the shared implementation used by
 ../examples/piccolo-figurine.py for every new character.
 
 Usage in a build script (any working directory):
@@ -20,7 +20,8 @@ Usage in a build script (any working directory):
 
 All coordinates are millimetres, Z up, character faces -Y. Blender 4.5+.
 """
-from math import cos, pi, sin
+from math import cos, isfinite, pi, sin
+from mathutils import Vector
 
 import bpy
 
@@ -30,6 +31,7 @@ def material(name, hex_rgb, roughness=0.4, metallic=0.0):
     rgba = [c / 12.92 if c <= 0.04045 else ((c + .055) / 1.055) ** 2.4 for c in rgb] + [1.0]
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
+    mat.diffuse_color = rgba
     shader = mat.node_tree.nodes.get("Principled BSDF")
     for key, value in [("Base Color", rgba), ("Roughness", roughness), ("Metallic", metallic)]:
         shader.inputs[key].default_value = value
@@ -55,24 +57,111 @@ def ellipsoid(group, name, mat, xyz_mm, r_xyz, rot=(0, 0, 0), segments=32, ring_
     return _link(group, obj)
 
 
+def _solid(group, name, mat, rings):
+    """Join matching rings, with a flat cap at each end. Convert mm only here."""
+    n = len(rings[0])
+    if n < 3 or len(rings) < 2 or any(len(row) != n for row in rings):
+        raise ValueError(f'{name}: need at least two matching rings')
+    origin = sum(map(Vector, rings[0]), Vector()) / n
+    verts = [(Vector(p) - origin) * .001 for row in rings for p in row]
+    if not all(isfinite(x) for v in verts for x in v):
+        raise ValueError(f'{name}: non-finite vertex')
+    faces = []
+    for row in range(len(rings)-1):
+        for j in range(n):
+            a, b = row*n+j, row*n+(j+1)%n
+            faces.append((a, b, b+n, a+n))
+    faces += [tuple(reversed(range(n))), tuple(range(len(verts)-n, len(verts)))]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    for p in me.polygons:
+        p.use_smooth = p.index < len(faces)-2
+    me.materials.append(mat)
+    obj = _link(group, bpy.data.objects.new(name, me))
+    obj.location = origin * .001
+    obj['fk_ring'] = n
+    return obj
+
+
+def loft(group, name, mat, profile, segments=32, warp=None):
+    """Ascending (z, x, y, x_radius, y_radius) mm. warp(point, angle, row) -> xyz."""
+    rows = []
+    last = -float('inf')
+    for i, (z, x, y, w, d) in enumerate(profile):
+        if not (z > last and min(w, d) > 0 and segments >= 3):
+            raise ValueError(f'{name}: invalid loft section {i}')
+        last = z
+        row = []
+        for j in range(segments):
+            a = 2*pi*j/segments
+            p = (x+w*sin(a), y-d*cos(a), z)
+            row.append(warp(p, a, i) if warp else p)
+        rows.append(row)
+    if not rows:
+        raise ValueError(f'{name}: empty profile')
+    return _solid(group, name, mat, rows)
+
+
+def sweep(group, name, mat, path, segments=20, aspect=1.0):
+    """Continuous tube along (x,y,z,r) mm. Transport the frame through bends."""
+    path = list(path)
+    if len(path) < 2 or segments < 3 or not isfinite(aspect) or aspect <= 0:
+        raise ValueError(f'{name}: invalid sweep dimensions')
+    if any(len(p)!=4 or not all(map(isfinite, p)) or p[3]<=0 for p in path):
+        raise ValueError(f'{name}: require finite xyz and positive radius')
+    centers = [Vector(p[:3]) for p in path]
+    steps = [b-a for a,b in zip(centers, centers[1:])]
+    if any(d.length < 1e-5 for d in steps):
+        raise ValueError(f'{name}: zero length segment')
+    tangents = [d.normalized() for d in steps]
+    prev = tangents[0]
+    axis = Vector((1, 0, 0)) if abs(prev.x) < .95 else Vector((0, 1, 0))
+    u = (axis - prev*axis.dot(prev)).normalized()
+    rows = []
+    for i, center in enumerate(centers):
+        t = tangents[max(i-1, 0)] + tangents[min(i, len(tangents)-1)]
+        if t.length < 1e-4:
+            raise ValueError(f'{name}: path doubles back at {i}')
+        t.normalize()
+        u = (prev.rotation_difference(t) @ u).normalized()
+        v = t.cross(u).normalized()
+        prev = t
+        rows.append([center+path[i][3]*(cos(a)*u+sin(a)*v*aspect)
+                     for a in (2*pi*j/segments for j in range(segments))])
+    obj = _solid(group, name, mat, rows)
+    obj['fk_sweep'] = True
+    return obj
+
+
 def capsule_limb(group, name, mat, p0_mm, p1_mm, r0, r1, n=6):
-    """Tapered limb from p0 to p1 (mm) built from oriented ellipsoid slices."""
-    from mathutils import Vector
-    p0 = tuple(v / 1000 for v in p0_mm)
-    p1 = tuple(v / 1000 for v in p1_mm)
-    d = Vector((p1[i] - p0[i] for i in range(3)))
-    length = d.length
-    rot = d.to_track_quat('Z', 'Y').to_euler()
-    parts = []
-    for i in range(n + 1):
-        t = i / n
-        r = (r0 + (r1 - r0) * t) / 1000
-        pos = tuple(p0[k] + d[k] * t for k in range(3))
-        part = ellipsoid(group, f"{name}-{i}", mat, tuple(v * 1000 for v in pos),
-                         (r * 1000, r * 1000, length / n * 520), ring_count=10)
-        part.rotation_euler = rot
-        parts.append(part)
-    return parts[-1]
+    """Legacy signature; endpoints are cap centres. Return the entire limb."""
+    if not isinstance(n, int) or n < 1:
+        raise ValueError('n must be a positive integer')
+    a, b = Vector(p0_mm), Vector(p1_mm)
+    return sweep(group, name, mat, [(*a.lerp(b, i/n), r0+(r1-r0)*i/n) for i in range(n+1)])
+
+
+def surface_patch(group, name, mat, strips, front_y, offset=.45, depth=1.2):
+    """Solid relief, ascending (x, lower_z, upper_z) strips on a -Y face."""
+    rows = []
+    for x, lo, hi in strips:
+        if hi <= lo or depth <= 0 or (rows and x <= rows[-1][0][0]):
+            raise ValueError(f'{name}: invalid strip')
+        rows.append([(x, front_y(x,z)-offset+d, z) for d,z in
+                     [(0,lo),(depth,lo),(depth,hi),(0,hi)]])
+    if not rows:
+        raise ValueError('empty patch')
+    return _solid(group, name, mat, rows)
+
+
+def contacts(group, pairs, tolerance_mm=.5):
+    """Persist required physical contacts on the collection, including after reopen."""
+    import json
+    pairs = [(a.name, b.name) for a,b in pairs]
+    if not pairs or not isfinite(tolerance_mm) or tolerance_mm < 0:
+        raise ValueError('Need contact pairs and non-negative tolerance')
+    group['fk_contacts'] = json.dumps([pairs, tolerance_mm])
 
 
 def cone(group, name, mat, xyz_mm, r, depth, rot=(0, 0, 0)):

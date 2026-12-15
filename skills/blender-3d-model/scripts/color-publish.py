@@ -164,6 +164,7 @@ def publish():
         stage(scene, parts, box, args)
     colors, linked, fixes = colorize(parts, args)
     checked = ['material slots']
+    checked.extend(pub.figure_checks(parts))
     report = dict(paths={k:str(v) for k,v in paths.items()}, checked=checked,
                   mesh_objects=count, size_m=((box[1]-box[0])*unit).round(7).tolist(),
                   triangles_source=sum(len(o.data.loop_triangles) for o in parts if o.type=='MESH'),
