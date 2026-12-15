@@ -161,6 +161,18 @@ class DownloadContract(unittest.TestCase):
         self.assertEqual((data['download_count'], data['requested_count'], data['partial']), (1, 4, True))
         self.assertEqual(Path(data['files'][0]['file']).read_bytes(), payload)
 
+    def test_collect_accepts_large_original_with_small_thumbnail(self):
+        row = dict(self.pages[0], index=0)
+        row['imageinfo'] = [dict(row['imageinfo'][0], width=3200, height=1800, size=40*1048576)]
+        payload = self.payloads[0]
+        with patch.object(commons, 'query', return_value=[row]) as query, patch.object(
+                commons, 'open_url', return_value=self.response(payload)) as opening:
+            data = commons.collect(self.media, 'Demo', count=1, mib=1)
+        query.assert_called_once()
+        opening.assert_called_once_with(row['imageinfo'][0]['thumburl'])
+        self.assertEqual((data['download_count'], data['partial']), (1, False))
+        self.assertEqual(Path(data['files'][0]['file']).read_bytes(), payload)
+
     def test_batch_rejects_invalid_time_budget_before_network_access(self):
         with patch.object(commons, 'query') as query:
             for timeout in (0, 301, float('nan'), '5'):

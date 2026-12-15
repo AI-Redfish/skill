@@ -52,6 +52,25 @@ def media_url(url):
     return url
 
 
+def remaining_time():
+    if NETWORK_DEADLINE is None:
+        return None
+    remaining = NETWORK_DEADLINE-time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError('Batch network deadline exceeded')
+    return remaining
+
+
+def limit_response_read(response):
+    remaining = remaining_time()
+    if remaining is None:
+        return
+    raw = getattr(getattr(response, 'fp', None), 'raw', None)
+    sock = getattr(raw, '_sock', None)
+    if sock is not None:
+        sock.settimeout(remaining)
+
+
 class Redirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if NETWORK_DEADLINE is not None and time.monotonic() >= NETWORK_DEADLINE:
@@ -64,16 +83,14 @@ class Redirect(urllib.request.HTTPRedirectHandler):
 def open_url(url):
     global NETWORK_REQUESTS
     url = checked(url)
-    NETWORK_REQUESTS += 1
     req = urllib.request.Request(url, headers={'User-Agent': AGENT})
     host = urllib.parse.urlsplit(url).hostname
     timeout = 8 if host == 'commons.wikimedia.org' else 25
     if NETWORK_DEADLINE is not None:
-        remaining = NETWORK_DEADLINE-time.monotonic()
-        if remaining <= 0:
-            raise TimeoutError('Batch network deadline exceeded')
-        timeout = min(timeout, remaining)
-    return urllib.request.build_opener(Redirect()).open(req, timeout=timeout)
+        timeout = min(timeout, remaining_time())
+    response = urllib.request.build_opener(Redirect()).open(req, timeout=timeout)
+    NETWORK_REQUESTS += 1
+    return response
 
 
 def query(**opts):
@@ -82,6 +99,7 @@ def query(**opts):
                   iiextmetadatafilter='Artist|Attribution|LicenseShortName|LicenseUrl|Credit')
     params.update(opts)
     with open_url(API + urllib.parse.urlencode(params)) as response:
+        limit_response_read(response)
         result = json.load(response)
     if 'error' in result:
         raise ValueError(result['error'].get('info', 'Commons query failed'))
@@ -189,9 +207,11 @@ def download(url, tmp, ext, cap, original_size):
         kind = response.headers.get_content_maintype()
         if length > cap or kind not in ('image', 'video', 'application'):
             raise ValueError('Over limit or not a media response')
-        while block := response.read(256 * 1024):
-            if NETWORK_DEADLINE is not None and time.monotonic() >= NETWORK_DEADLINE:
-                raise TimeoutError('Batch network deadline exceeded')
+        while True:
+            limit_response_read(response)
+            block = response.read(256 * 1024)
+            if not block:
+                break
             if stream.tell() + len(block) > cap:
                 raise ValueError('Download over limit')
             stream.write(block)
@@ -336,7 +356,7 @@ def collect(folder, term, count=4, mib=24, timeout=90):
                 info = row['imageinfo'][0]
                 w, h = info.get('width', 0), info.get('height', 0)
                 if (Path(row['title']).suffix.lower() not in PHOTOS or not .72 <= w/h <= 2.6 or
-                        w*h < 500_000 or w*h > 60_000_000 or info.get('size', 0) > mib*1048576):
+                        w*h < 500_000 or w*h > 60_000_000):
                     continue
                 credit(row)
                 choose(row, mib*1048576)
