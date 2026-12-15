@@ -25,7 +25,7 @@ $B = (Get-ChildItem "$env:ProgramFiles\Blender Foundation\Blender 4.5\blender.ex
 [IO.File]::Copy("$S\scripts\starter.py", (Join-Path (Get-Location) 'build-model.py'), $false)
 ```
 
-挑选空闲的脚本名，已有建模脚本就复用。编辑 `build-model.py` 后从低采样预览开始。命令按顺序执行，先建模，再取景和导出。`--` 后是 [finish.py](scripts/finish.py) 的参数。
+挑选空闲的脚本名，已有建模脚本就复用。角色手办类新脚本可直接导入 [figurine_kit.py](scripts/figurine_kit.py)：定义 `build(group)` 后调用 `fk.run(build)`，无需复制助手函数。包装脚本 [run-build.ps1](scripts/run-build.ps1) 自动定位 blender.exe 并组装 finish.py 参数：`-BuildScript .\build-model.py -Out .\work\look01 -Preview`。编辑 `build-model.py` 后从低采样预览开始。命令按顺序执行，先建模，再取景和导出。`--` 后是 [finish.py](scripts/finish.py) 的参数。
 
 ```powershell
 & $B --background --factory-startup --disable-autoexec --python-exit-code 1 --python .\build-model.py --python "$S\scripts\finish.py" -- --out .\work\look01 --formats png --views hero right back --size 448 --samples 4
