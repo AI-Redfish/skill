@@ -123,7 +123,8 @@ class DownloadContract(unittest.TestCase):
                 commons, 'open_url', side_effect=serve) as opening:
             result = commons.collect(self.media, 'Demo place', count=2, mib=1)
             query.assert_called_once()
-            self.assertEqual((result['search_requests'], result['download_count'], opening.call_count), (1, 2, 2))
+            self.assertEqual((result['search_requests'], result['download_count'], result['partial'], opening.call_count),
+                             (1, 2, False, 2))
             again = commons.collect(self.media, 'Demo place', count=2, mib=1)
             self.assertEqual((again['download_count'], opening.call_count), (2, 2))
             self.assertEqual(query.call_count, 2)  # One fresh search per collect; zero per-file metadata calls.
@@ -146,6 +147,19 @@ class DownloadContract(unittest.TestCase):
         self.assertEqual(payload['network_requests'], 1)
         self.assertGreaterEqual(payload['elapsed_seconds'], 0)
         self.assertIn('429', payload['error'])
+
+    def test_collect_uses_available_candidates_when_fewer_than_requested(self):
+        row = dict(self.pages[0], index=0)
+        row['imageinfo'] = [dict(row['imageinfo'][0], width=1000, height=600)]
+        payload = self.payloads[0]
+        response = self.response(payload)
+        with patch.object(commons, 'query', return_value=[row]) as query, patch.object(
+                commons, 'open_url', return_value=response) as opening:
+            data = commons.collect(self.media, 'Demo', count=4, mib=1)
+        query.assert_called_once()
+        opening.assert_called_once()
+        self.assertEqual((data['download_count'], data['requested_count'], data['partial']), (1, 4, True))
+        self.assertEqual(Path(data['files'][0]['file']).read_bytes(), payload)
 
     def test_batch_rejects_invalid_time_budget_before_network_access(self):
         with patch.object(commons, 'query') as query:
