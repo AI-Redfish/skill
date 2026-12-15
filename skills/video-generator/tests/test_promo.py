@@ -16,6 +16,7 @@ from email.message import Message
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
+import urllib.request
 from pathlib import Path
 
 from PIL import Image
@@ -172,6 +173,20 @@ class DownloadContract(unittest.TestCase):
         opening.assert_called_once_with(row['imageinfo'][0]['thumburl'])
         self.assertEqual((data['download_count'], data['partial']), (1, False))
         self.assertEqual(Path(data['files'][0]['file']).read_bytes(), payload)
+
+    def test_redirects_and_failed_requests_are_included_in_metrics(self):
+        with patch.object(commons, 'NETWORK_REQUESTS', 0):
+            handler = commons.Redirect()
+            redirected = handler.redirect_request(
+                urllib.request.Request('https://commons.wikimedia.org/api'), None, 302, 'Found', {},
+                'https://upload.wikimedia.org/file.jpg')
+            self.assertIsNotNone(redirected)
+            self.assertEqual(commons.NETWORK_REQUESTS, 1)
+            failure = OSError('connection timeout')
+            with patch.object(commons.urllib.request.OpenerDirector, 'open', side_effect=failure):
+                with self.assertRaises(OSError):
+                    commons.open_url('https://commons.wikimedia.org/w/api.php')
+            self.assertEqual(commons.NETWORK_REQUESTS, 2)
 
     def test_batch_rejects_invalid_time_budget_before_network_access(self):
         with patch.object(commons, 'query') as query:

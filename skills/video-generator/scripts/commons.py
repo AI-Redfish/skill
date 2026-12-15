@@ -73,9 +73,9 @@ def limit_response_read(response):
 
 class Redirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        global NETWORK_REQUESTS
         if NETWORK_DEADLINE is not None and time.monotonic() >= NETWORK_DEADLINE:
             raise TimeoutError('Batch network deadline exceeded')
-        global NETWORK_REQUESTS
         NETWORK_REQUESTS += 1
         return super().redirect_request(req, fp, code, msg, headers, checked(newurl))
 
@@ -88,9 +88,8 @@ def open_url(url):
     timeout = 8 if host == 'commons.wikimedia.org' else 25
     if NETWORK_DEADLINE is not None:
         timeout = min(timeout, remaining_time())
-    response = urllib.request.build_opener(Redirect()).open(req, timeout=timeout)
     NETWORK_REQUESTS += 1
-    return response
+    return urllib.request.build_opener(Redirect()).open(req, timeout=timeout)
 
 
 def query(**opts):
