@@ -75,6 +75,74 @@ def bounds(parts):
     return np.stack([lo, hi]), count
 
 
+def figure_checks(parts):
+    """Run before either publisher writes files. Only inspect marked or legacy geometry."""
+    import re
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    meshes = {o.name: o for o in parts if o.type == 'MESH'}
+    stacks = {}
+    solids = []
+    for name, ob in meshes.items():
+        match = re.fullmatch(r'((?:Thigh|Shin|Torso|UpperArm|Forearm|Neck|Antenna)(?:-[LR])?)-(\d+)', name, re.I)
+        if match:
+            stacks.setdefault(match[1], set()).add(int(match[2]))
+        if ob.get('fk_ring'):
+            solids.append(ob)
+    for key, ids in stacks.items():
+        if set(range(7)) <= ids:
+            raise ValueError(f'{key}: legacy ellipsoid slices; rebuild with sweep/loft in mm')
+    groups = {g for ob in parts for g in ob.users_collection if 'fk_contacts' in g}
+    if not solids and not groups:
+        return []
+    deps = bpy.context.evaluated_depsgraph_get()
+    for ob in solids:
+        bm = bmesh.new()
+        try:
+            bm.from_object(ob, deps)
+            if not all(e.is_manifold and e.is_contiguous for e in bm.edges) or not bm.faces:
+                raise ValueError(f'{ob.name}: open surface or inconsistent normals')
+            if bm.calc_volume(signed=True) <= 0:
+                raise ValueError(f'{ob.name}: inverted or collapsed surface')
+        finally:
+            bm.free()
+        if ob.get('fk_sweep'):
+            n = ob['fk_ring']
+            xyz = np.array([v.co[:] for v in ob.data.vertices], dtype=float)
+            if len(xyz)%n or len(xyz)<2*n:
+                raise ValueError(f'{ob.name}: broken sweep rings')
+            rows = xyz.reshape(-1,n,3)
+            radii = np.linalg.norm(rows-rows.mean(axis=1,keepdims=True), axis=2).mean(axis=1)
+            valleys = radii[1:-1] < .6*np.minimum(radii[:-2], radii[2:])
+            if np.count_nonzero(valleys) >= 3:
+                raise ValueError(f'{ob.name}: accordion profile; use continuous anatomical sections')
+    cache = {}
+    def surface(name):
+        if name not in meshes:
+            raise ValueError(f'missing contact object: {name}')
+        if name not in cache:
+            ev = meshes[name].evaluated_get(deps)
+            verts = [ev.matrix_world @ v.co for v in ev.data.vertices]
+            tree = BVHTree.FromPolygons(verts, [p.vertices[:] for p in ev.data.polygons])
+            cache[name] = tree, verts
+        return cache[name]
+    units = bpy.context.scene.unit_settings
+    scale = units.scale_length if units.system != 'NONE' else 1.0
+    count = 0
+    for group in groups:
+        pairs, tol = json.loads(group['fk_contacts'])
+        for a,b in pairs:
+            ta, va = surface(a)
+            tb, vb = surface(b)
+            if not ta.overlap(tb):
+                dist = min(min(tb.find_nearest(v)[3] for v in va),
+                           min(ta.find_nearest(v)[3] for v in vb))*1000*scale
+                if dist > tol+1e-4:
+                    raise ValueError(f'{a} / {b}: gap {dist:.3f} mm exceeds {tol:g} mm')
+            count += 1
+    return [f'figure: {len(solids)} closed solids, {count} declared contacts; visual review separate']
+
+
 def verify(actual, reference, label):
     box, count = actual
     before, expected = reference
@@ -199,7 +267,7 @@ def publish():
     unit = scene.unit_settings.scale_length if scene.unit_settings.system != "NONE" else 1.0
     metric = box*unit, count
     report = {"mesh_objects": count, "size_m": ((box[1]-box[0])*unit).round(7).tolist(),
-              "paths": {k: str(v) for k, v in paths.items()}, "checked": []}
+              "paths": {k: str(v) for k, v in paths.items()}, "checked": figure_checks(parts)}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     if "png" in args.formats or "blend" in paths:
         # This preset is for an isolated asset. Leave unrelated data in the source file untouched.
