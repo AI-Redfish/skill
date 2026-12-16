@@ -25,6 +25,15 @@ def filled(s):
     return isinstance(s,str) and bool(s.strip())
 
 
+def king_spec():
+    from king import blueprint
+    return blueprint()
+
+
+def is_king(subject):
+    return bool(re.search(r'比克大魔王|短笛大魔王|ピッコロ大魔王|king[ _-]*piccolo|piccolo[ _-]*daima',subject,re.I))
+
+
 def validate(data):
     require(isinstance(data,dict), 'expected a JSON object')
     keys(data, ['subject','source','evidence','inferred','features','shape','colors'] +
@@ -36,8 +45,16 @@ def validate(data):
     require(len(set(data['evidence']))>=2, 'give at least two distinct defining features')
     if data['source']=='observed':
         require(data['references'], 'observed needs reviewed image sources')
+    if is_king(data['subject']):
+        preset = king_spec()
+        require(data['features']==preset['features'] and data['source']=='observed' and
+                data['references']==preset['references'], 'king: use --preset king for restored standing version only')
+        require(isinstance(data['shape'],dict) and data['shape'].get('head_scale')==1 and
+                data['shape'].get('build')==1, 'king: fixed proportions')
     keys(data['features'],CHOICES,'features')
     for k,values in CHOICES.items():
+        if k=='badge' and is_king(data['subject']):
+            continue
         require(data['features'][k] in values, f'{k}: choose from {values}')
     keys(data['shape'],RANGES,'shape')
     for k,(lo,hi) in RANGES.items():
@@ -52,7 +69,10 @@ def validate(data):
 def review_template(data):
     raw = json.dumps(validate(data), sort_keys=True, separators=(',',':')).encode()
     generator = hashlib.sha256()
-    for name in ('figure_spec.py','figurine_kit.py','finish.py'):
+    files = ['figure_spec.py','figurine_kit.py','finish.py']
+    if is_king(data['subject']):
+        files.append('king.py')
+    for name in files:
         generator.update(Path(__file__).with_name(name).read_bytes())
     return dict(spec_sha256=hashlib.sha256(raw).hexdigest(), generator_sha256=generator.hexdigest(),
                 reviewer='',notes='',
@@ -76,6 +96,9 @@ def build(g, data):
     import figurine_kit as fk
     import finish
     validate(data)
+    if is_king(data['subject']):
+        import king
+        return king.build(g,data)
     colors, shape, feat = (data[k] for k in ('colors', 'shape', 'features'))
     jade = fk.material('Jade', colors['skin'])
     dark = fk.material('Ink', '182137')
@@ -249,12 +272,14 @@ def main():
     import finish
     import figurine_kit as fk
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument('--spec',type=Path,required=True)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument('--spec',type=Path)
+    inputs.add_argument('--preset',choices=['king'])
     parser.add_argument('--review',type=Path)
     parser.add_argument('--out',type=Path,required=True)
     parser.add_argument('--formats',nargs='+',choices=['blend','glb'],default=['blend','glb'])
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
-    data = validate(json.loads(args.spec.read_text(encoding='utf-8-sig')))
+    data = validate(king_spec() if args.preset else json.loads(args.spec.read_text(encoding='utf-8-sig')))
     output = args.out.resolve()
     template = Path(str(output)+'-review.json')
     if args.review:
@@ -270,7 +295,7 @@ def main():
     fk.run(lambda group: build(group,data))
     meshes = finish.objects('Model')
     triangles = sum(len(o.data.loop_triangles) for o in meshes if o.type=='MESH')
-    require(triangles<=50000,'over figure budget')
+    require(triangles<=50000,f'over figure budget: {triangles}')
     face = next(o for o in meshes if o.name=='Portrait')
     head_box,_ = finish.bounds([face])
     finish.ANGLES['face'] = (0,0)
@@ -286,7 +311,10 @@ def main():
 
     finish.frame = frame
     sys.argv[sys.argv.index('--')+1:] = ['--out', str(output), *options]
+    vertices = sum(len(o.data.vertices) for o in meshes if o.type=='MESH')
     report = finish.publish()
+    report['vertices_source'] = vertices
+    report['subject'] = data['subject']
     report['triangles'] = triangles
     if not args.review:
         record = review_template(data)

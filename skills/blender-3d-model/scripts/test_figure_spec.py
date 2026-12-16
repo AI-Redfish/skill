@@ -16,6 +16,35 @@ def sample():
 
 
 class Blueprint(unittest.TestCase):
+    def test_named_costume(self):
+        # Given a known character, a generic badge must not pass as its signature.
+        data = dict(sample(), subject='比克大魔王')
+        with self.assertRaisesRegex(ValueError, 'king'):
+            spec.validate(data)
+        data = spec.king_spec()
+        self.assertEqual(spec.validate(data)['features']['badge'], 'ma')
+        self.assertFalse(spec.can_publish(data, {}))
+        data['features']['crown'] = 'horns'
+        with self.assertRaises(ValueError):
+            spec.validate(data)
+
+    def test_king_geometry(self):
+        import figurine_kit as fk
+        import finish
+        # Given the restored king, verify scale, silhouette and front emblem placement.
+        data = spec.king_spec()
+        fk.run(lambda g: spec.build(g, data))
+        parts = finish.objects('Model')
+        self.assertTrue(finish.figure_checks(parts))
+        meshes = [o for o in parts if o.type=='MESH']
+        box,_ = finish.bounds(meshes)
+        self.assertAlmostEqual((box[1,2]-box[0,2])*1000, data['shape']['height_mm'], places=3)
+        self.assertEqual(sum(o.name.startswith('Feeler') for o in meshes),2)
+        self.assertLessEqual(sum(len(o.data.loop_triangles) for o in meshes),50000)
+        crest,_ = finish.bounds([o for o in meshes if o.name.startswith('Calligraphy')])
+        self.assertLess(crest[1,1],0)
+        self.assertGreater(crest[1,0]-crest[0,0],.07*(box[1,2]-box[0,2]))
+
     def test_text_only(self):
         data = sample()
         spec.validate(data)

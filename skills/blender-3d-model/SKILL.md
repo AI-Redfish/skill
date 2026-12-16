@@ -2,12 +2,28 @@
 name: blender-3d-model
 description: 用 Blender 根据文字、参考图或现有工程创建、修改和导出可编辑的静态 3D 模型。适用于产品、道具、家具、建筑和角色手办，支持 Blender MCP 实时调整、后台批量建模、多角度预览、.blend 保存和 GLB 回读校验。用户说“帮我做个三维模型”“用 Blender 建模”“把这个手办换个姿势”“只导出这个集合”时使用。仅需二维效果图、视频剪辑或单纯安装软件时不适用。
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Blender 静态建模
 
 按用户要求交付真实三维几何。先确认主体、用途、比例、风格和输出格式。已有信息直接沿用。仅在缺失信息会改变关键结果时追问，如实际装配尺寸。普通展示模型可自行选取合理的尺寸和视角，交付时说明。参考图没有展示的部位按结构补全，注明推断。
+
+## 已核实的角色蓝图（先判断版本）
+
+新建静态手办时，先确认用户图和版本，再选专用蓝图、通用参数或定制。**比克大魔王 / King Piccolo** 无其他要求默认恢复青春、双拳站立、含底座 240 mm。使用下面的预览命令。不要运行 examples/piccolo-figurine.py（旧名，内容是金角守护者）。老年、王座、披风、比克二世或其他姿势请转定制。用户图优先于预设。
+
+已核实的[同版参考](https://www.dbzfigures.com/figure-news/great-demon-king-piccolo-exclusive-edition/)和逐图观察见 [king.py 的 blueprint](scripts/king.py)。复用时说明来源，不声称自己重新看过。核对双弯触角、尖耳、浅金分节臂纹、红边白底紫色「魔」字、紫腰封、深蓝宽裤、棕尖鞋。背面和底座为推断。无需另写代码或 JSON。
+
+本机 Git Bash 在工作区根目录执行（其他机器仅替换 Blender 路径；若前缀已存在，换新前缀）：
+
+~~~bash
+D:/ProgramFiles/Blender/blender.exe -b --factory-startup --disable-autoexec --python-exit-code 1 -P .agents/skills/blender-3d-model/scripts/figure_spec.py -- --preset king --out .agents/out/$(date +%Y%m%d)/blender-3d-model/king-$(date +%H%M%S)-look
+~~~
+
+每次使用新前缀，保留日志中的真实路径。读取日志的 paths，用 read 实际打开 hero、front、right、back、face 五张 PNG。按下方审核规则填写本轮 review JSON。通过后重跑同一条命令，换 --out 为同目录同时间戳的 king-HHMMSS-final（沿用日志里的数字），追加 --review 本轮审核文件路径。无法看图时停在预览，禁止自动勾选。报告实测数据与路径，授权不明。此分支到此结束。
+
+其他角色先列出每个辨识特征、对应几何和验收视角。任何必需项找不到组件时转定制。禁止仅改 subject 或配色。所有蓝图的审核都绑定输入、生成代码和本轮五图，改动后重新预览。
 
 ## 先核实参考，再建模（GLM-5.3-Flash 等通用）
 
