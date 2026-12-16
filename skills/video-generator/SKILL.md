@@ -86,7 +86,7 @@ uv run --offline --script "$EDITOR_SCRIPT" styles --image "$M/01.jpg" --output "
 uv run --offline --script "$COMMONS_SCRIPT" collect "$M" 'Hangzhou West Lake skyline' --count 4 --max-mib 24 --timeout 90
 ```
 
-`collect` 默认下载 4 张已授权照片。每张原件不超过 24 MiB；搜索和串行下载总预算 90 秒。可以将 `--count` 降为 1–3 以进一步缩短下载时间。该命令复用搜索结果自带的文件元数据，不对每张图片再发元数据请求。至少有 1 张图片通过许可与解码检查时，会返回成功；若少于目标数量，返回 `partial: true` 和已取得文件，不丢弃有效素材。没有合格图片时返回错误。
+`collect` 默认下载 4 张已授权照片，每个实际下载文件最多 24 MiB；如果原始照片超过上限，脚本会尝试下载适合的缩略图。搜索和串行下载总预算 90 秒。可以将 `--count` 降为 1–3 以进一步缩短下载时间。该命令复用搜索结果自带的文件元数据，不对每张图片再发元数据请求。至少有 1 张图片通过许可与解码检查时，会返回成功；若少于目标数量，返回 `partial: true` 和已取得文件，不丢弃有效素材。没有合格图片时返回错误。
 
 只在需要指定确切文件名、混合视频和照片、或恢复手工素材选择时，运行 `search` 一次，并把返回的确切 `File:` 标题写入 UTF-8 `selection.json`，然后使用 `batch`：
 
