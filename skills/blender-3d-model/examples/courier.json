@@ -1,0 +1,29 @@
+{
+  "subject": "Forest courier",
+  "source": "original",
+  "evidence": [
+    "short dark hair, round ears",
+    "gold crescent, one relaxed hand"
+  ],
+  "inferred": [
+    "back seam"
+  ],
+  "features": {
+    "ears": "round",
+    "crown": "hair",
+    "hand": "open",
+    "face": "soft",
+    "badge": "moon"
+  },
+  "shape": {
+    "height_mm": 280,
+    "head_scale": 1.12,
+    "build": 0.9
+  },
+  "colors": {
+    "skin": "C88755",
+    "cloth": "215C60",
+    "trim": "985639",
+    "accent": "FFBF45"
+  }
+}
