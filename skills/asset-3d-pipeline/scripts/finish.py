@@ -1,3 +1,8 @@
+# /// script
+# # 运行环境：Blender 内置 Python（blender -b --factory-startup -P 本文件）。
+# # bpy/mathutils/bmesh 为 Blender 自带模块；numpy 在 Blender 内已内置，以下声明仅供静态检查提示。
+# dependencies = ["numpy>=1.26"]
+# ///
 """Publish a named collection from a background Blender 4.5 process. All lengths in metres."""
 import argparse
 import json

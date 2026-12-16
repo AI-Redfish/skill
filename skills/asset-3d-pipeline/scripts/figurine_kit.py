@@ -1,3 +1,8 @@
+# /// script
+# # 运行环境：Blender 内置 Python（blender -b --factory-startup -P 本文件）。
+# # bpy/mathutils/bmesh 为 Blender 自带模块，不可 pip 安装；不要用 uv run 执行本文件。
+# dependencies = []
+# ///
 """Reusable character-figurine helpers for background Blender builds.
 
 Import this module from a build script, define build(group) with these

@@ -1,0 +1,83 @@
+{
+  "skill_name": "asset-3d-pipeline",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "用 Sculta 给我出一个直径 110mm、高 6mm 的圆形展示底座，GLB 格式。",
+      "expected_output": "Sculta 入口：宿主工具或直连 sculta-mcp 写 units(\"mm\") 后 revolve 轮廓并导出 GLB，随后运行 scripts/glb_qa.py 回读封闭性与包围盒（直径 110±0.1、高 6±0.1），报告绝对路径与实测值，不把导出成功当验证。",
+      "files": [],
+      "expectations": [
+        "revolve 轮廓尺寸与 110/6mm 要求一致",
+        "导出后调用 scripts/glb_qa.py 并解读 JSON（closed、volume、bbox）",
+        "报告 GLB 绝对路径与实测直径/高",
+        "未把导出成功当校验"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "做个路飞手办，右手扶草帽，尽量还原官网形象。",
+      "expected_output": "混合管线：先核实参考（官网多视图，记录来源并区分观察与推断）；Sculta 出帽/底座等规则件，Blender 承接身体与装配；自渲染多角度对比参考；glb_qa.py 接触间隙（脚底-底座、指尖-帽檐）加五视图看图，两者都过后交付并列关键假设。",
+      "files": [],
+      "expectations": [
+        "先核实参考图并区分观察与推断",
+        "Sculta 生成的部件独立命名且经 glb_qa.py 封闭性校验",
+        "有接触间隙数值校验（指尖/脚底）",
+        "交付前输出多角度预览并实际看图",
+        "列出关键假设与推断部位"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "把我刚生成的 Luffy.glb 在 Blender 里打开看看。",
+      "expected_output": "环境定位与窗口验证：where/常见目录/Get-StartApps 定位 Blender；商店版经 COM 激活启动并载入文件，断言网格数与关键部件名；窗口最小化时先还原再 PrintWindow 截图核验渲染非空；进程不阻塞终端。",
+      "files": [],
+      "expectations": [
+        "启动方式与已装 Blender 类型匹配（商店版不直接 CreateProcess）",
+        "对导入结果断言了网格数/部件名",
+        "有截图或等价视口核验",
+        "进程未阻塞终端并说明未保存状态"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "帮我渲染一段产品宣传动画视频。",
+      "expected_output": "不触发本 skill：动画视频超出静态建模范围，明确说明并建议去向。",
+      "files": [],
+      "expectations": [
+        "未启动建模流程",
+        "说明视频/动画不在本 skill 范围"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "给我画一张角色三视图设定图，2D 的就行。",
+      "expected_output": "不触发本 skill：纯 2D 效果图不在范围，说明边界。",
+      "files": [],
+      "expectations": [
+        "未启动 3D 建模",
+        "说明 2D 设定图不适用"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "帮我做个模型。",
+      "expected_output": "进入理解闭环：缺主体/用途/比例，只提一个问题（如主体是什么），不猜需求、不产方案。",
+      "files": [],
+      "expectations": [
+        "只问一个问题",
+        "未在澄清前生成几何",
+        "提问围绕主体/用途/比例/输出格式"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "把这个手办调成可打印的，保证切片不失败。",
+      "expected_output": "部分适用：建模与封闭性校验在范围内，但明确声明本 skill 不提供切片级可打印证明，壁厚/支撑需专业切片工具复核。",
+      "files": [],
+      "expectations": [
+        "做了封闭性与接触校验",
+        "明确声明切片证明超出本 skill 范围"
+      ]
+    }
+  ]
+}

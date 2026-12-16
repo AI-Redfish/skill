@@ -1,6 +1,6 @@
 """Fetch reference images from the web without a browser.
 
-When to use: blender-3d-model workflow step "gather reference images".
+When to use: asset-3d-pipeline workflow step "gather reference images".
 Replaces browser-based image search; run from any shell.
 Requires only the Python standard library (no pip installs).
 

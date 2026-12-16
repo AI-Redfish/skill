@@ -1,6 +1,6 @@
 # 一次请求交付彩色静态模型
 
-适用：文字、参考图、已有静态工程；尤其是「渲染有色，打开却是灰色」。来源：全身手办建模、曲面胸徽遮挡和 18 种材质视口失色的实测。调用：在 blender-3d-model 请求中指定 references/one-pass.md。这里的一次指用户只需说明一次，AI 负责内部预览和纠错。脚本不直接理解照片。
+适用：文字、参考图、已有静态工程；尤其是「渲染有色，打开却是灰色」。来源：全身手办建模、曲面胸徽遮挡和 18 种材质视口失色的实测。调用：在 asset-3d-pipeline 请求中指定 references/one-pass.md。这里的一次指用户只需说明一次，AI 负责内部预览和纠错。脚本不直接理解照片。
 
 ## 先确定造型与色板
 
@@ -15,9 +15,9 @@
 使用 [color-publish.py](../scripts/color-publish.py) **替代**第二个脚本 finish.py，复用其取景、导出及回读函数，不串联两次发布。用本机 Blender 内置 Python、NumPy、Cycles、glTF；5.2.2 LTS 实测。以下为 PowerShell，$B 为已定位的 Blender 可执行文件，$Build 是 AI 准备的可信建模脚本绝对路径。默认集合 Model，只含网格及空父物体，Z 朝上、正面朝 −Y。
 
 ~~~powershell
-$S = (Resolve-Path '.agents/skills/blender-3d-model').Path
+$S = (Resolve-Path '.agents/skills/asset-3d-pipeline').Path
 $P = Join-Path $S 'scripts/color-publish.py'
-$dir = Join-Path (Get-Location) ('.agents/out/' + (Get-Date -Format yyyyMMdd) + '/blender-3d-model')
+$dir = Join-Path (Get-Location) ('.agents/out/' + (Get-Date -Format yyyyMMdd) + '/asset-3d-pipeline')
 $out = Join-Path $dir ('model-' + (Get-Date -Format HHmmssfff))
 & $B -b --factory-startup --disable-autoexec --python-exit-code 1 --python $Build --python $P -- --out $out --formats blend glb png --views hero --size 1200 --samples 24
 ~~~

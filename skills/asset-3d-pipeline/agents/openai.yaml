@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sculta + Blender 双引擎 3D 建模"
+  short_description: "Sculta 快速出参数化件，Blender 装配精修，GLB 回读校验后交付"
+  default_prompt: "使用 $asset-3d-pipeline 创建一盏黄铜台灯，交付可编辑的 Blender 工程、GLB 和预览图。"

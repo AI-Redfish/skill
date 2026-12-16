@@ -1,3 +1,7 @@
+# /// script
+# # 运行环境：装有 mcp 与 mcp-for-blender 的专用 Python（见 references/live.md）。
+# dependencies = ["mcp"]
+# ///
 """Read the live scene through mcp-for-blender. Local only, no arbitrary script arguments."""
 import argparse
 import asyncio

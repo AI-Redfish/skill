@@ -1,4 +1,4 @@
-# Wrapper for background Blender builds with the blender-3d-model skill.
+# Wrapper for background Blender builds with the asset-3d-pipeline skill.
 # Locates blender.exe, resolves the skill's finish.py, runs build + render/export.
 #
 # Usage examples:
