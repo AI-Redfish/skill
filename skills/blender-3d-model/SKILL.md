@@ -15,7 +15,7 @@ metadata:
 
 已核实的[同版参考](https://www.dbzfigures.com/figure-news/great-demon-king-piccolo-exclusive-edition/)和逐图观察见 [king.py 的 blueprint](scripts/king.py)。复用时说明来源，不声称自己重新看过。核对双弯触角、尖耳、浅金分节臂纹、红边白底紫色「魔」字、紫腰封、深蓝宽裤、棕尖鞋。背面和底座为推断。无需另写代码或 JSON。
 
-本机 Git Bash 在工作区根目录执行（其他机器仅替换 Blender 路径；若前缀已存在，换新前缀）：
+本机 Git Bash 在工作区根目录执行。执行前先确认 Blender 路径存在：预置路径可能失效，先 `ls` 常见安装目录（如 `C:/Program Files/Blender Foundation/Blender 4.5/blender.exe`）或 `where blender`，再替换命令中的路径；若前缀已存在，换新前缀：
 
 ~~~bash
 D:/ProgramFiles/Blender/blender.exe -b --factory-startup --disable-autoexec --python-exit-code 1 -P .agents/skills/blender-3d-model/scripts/figure_spec.py -- --preset king --out .agents/out/$(date +%Y%m%d)/blender-3d-model/king-$(date +%H%M%S)-look
@@ -45,7 +45,7 @@ D:/ProgramFiles/Blender/blender.exe -b --factory-startup --disable-autoexec --py
 
 - features：ears=round/pointed；crown=hair/horns/bare/feelers；hand=open（一手自然张开）/fist；face=soft/sharp；badge=moon/star/none。
 - shape：height_mm 含底座 80–600，head_scale 0.90–1.17，build 横向体型 0.87–1.10，比例默认 1。colors 为六位 RGB。先依据同视角量测值修正比例，禁止为凑范围改变目标。
-- 路径与输出位置约定：按用户目录，否则 .agents/out/YYYYMMDD/blender-3d-model/，每轮新前缀。以下 PowerShell 中 $B 是现有 Blender 路径，$S 是本文件目录，$dir 是本次输出目录。此入口自行发布，不串联 finish.py 或 color-publish.py。
+- 路径与输出位置约定：按用户目录，否则 .agents/out/YYYYMMDD/blender-3d-model/，每轮新前缀。以下 PowerShell 中 $B 是本机 Blender 路径（下方的 Get-ChildItem 定位失败时，先按常见安装目录或 `where.exe blender` 找到实际路径再赋值），$S 是本文件目录，$dir 是本次输出目录。此入口自行发布，不串联 finish.py 或 color-publish.py。
 
 ~~~powershell
 $run = @('-b','--factory-startup','--disable-autoexec','--python-exit-code','1','-P',"$S/scripts/figure_spec.py",'--','--spec',"$dir/spec.json")

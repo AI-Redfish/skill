@@ -13,6 +13,7 @@ $P = Join-Path $env:LOCALAPPDATA 'Programs\BlenderMCP\Scripts\python.exe'
 ```
 
 3. 核对 `path`、`scene`、`modified`、`mode` 和 `collections`。端口以插件界面为准。连接失败先检查窗口和插件是否已启动、实际监听端口以及 Python 环境。插件监听本机地址。项目和包名以 [MCP for Blender](https://github.com/ahujasid/blender-mcp) 为准。只有用户要求安装或配置时才变更宿主设置。
+4. 用户只要“用 Blender 打开”已生成的成品文件时，无需 MCP：后台启动 GUI 直接载入 .blend（Git Bash 中命令末尾加 `&`，避免阻塞终端），用 `tasklist` 确认进程已启动。窗口内改动不自动落盘，提醒用户手动保存。
 
 ## 实时编辑
 
