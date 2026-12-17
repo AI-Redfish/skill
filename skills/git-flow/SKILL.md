@@ -1,10 +1,10 @@
 ---
 name: git-flow
-description: 统一承接所有 Git 与代码托管平台相关操作：仓库克隆与同步、状态与历史检索、分支、提交、合并、rebase、标签、worktree、子模块、仓库迁移，以及 GitHub/GitLab/Gitee 等平台的 PR/MR、Issue、CI、Release、文档/README/schema 抓取与资产下载校验。当用户提到 git、仓库、分支、worktree、提交/推送、PR/MR、GitHub/GitLab/Gitee、Release 下载或文档抓取等话题时使用；按任务路由加载对应流程，不把普通 Git/平台操作套用为 worktree 创建。
-compatibility: worktree 脚本需 Python 3.9+ 纯标准库与 git ≥2.20，支持 Linux/macOS/Windows 与 WSL；抓取示例需 curl，JSON 解码用 Python；平台操作按需使用已安装的官方 CLI 或 API。
+description: 统一承接所有 Git 与代码托管平台相关操作：仓库克隆与同步、状态与历史检索、分支、提交、合并、rebase、标签、worktree、子模块、仓库迁移，以及 GitHub/GitLab/Gitee 等平台的 PR/MR、Issue、CI、Release、文档/README/schema 抓取与资产下载校验。当用户提到 git、仓库、分支、worktree、提交/推送、PR/MR、GitHub/GitLab/Gitee、Release 下载或文档抓取等话题时使用；也适用于检查前后端多个仓库的当前分支、检查本地分支是否与 origin 同名分支一致、「再 pull 一下」、批量同步多个仓库到远端最新、保留本地修改后拉取最新代码、分支落后远端但工作区有修改等同步场景；按任务路由加载对应流程，不把普通 Git/平台操作套用为 worktree 创建。
+compatibility: worktree 与批量同步脚本需 Python 3.9+ 纯标准库与 git ≥2.20，支持 Linux/macOS/Windows 与 WSL；抓取示例需 curl，JSON 解码用 Python；平台操作按需使用已安装的官方 CLI 或 API。
 metadata:
   author: AI-Redfish
-  version: "1.10.0"
+  version: "1.11.0"
 ---
 
 # git-flow — Git 与代码托管平台统一操作入口
@@ -41,6 +41,7 @@ metadata:
 | 用户目标 | 执行入口 |
 | :-- | :-- |
 | 创建、检查、修复或删除 worktree | 本文 worktree 工作流与现有 scripts/；排错读 [references/troubleshooting.md](references/troubleshooting.md) |
+| 批量同步多个仓库的当前分支 / 检查是否与 origin 同名分支一致 / 保留本地修改后拉取最新代码 | 下方「批量同步当前分支工作流」，调用 scripts/sync_repositories.py；细节读 [references/sync-current-branch.md](references/sync-current-branch.md) |
 | clone/fetch/pull、批量同步、状态/历史/代码检索、分支、提交、push、合并/rebase、标签、子模块、迁移或 bare 仓库 | 下方「通用 Git 工作流」；优先复用目标项目已有脚本 |
 | 会话工作空间不是代码仓库：为用户指定的其他本机仓库（可多个）检查改动、提交、push 并创建 PR/MR | 下方「跨工作空间提交与 PR/MR 工作流」；通用规则与平台规则仍适用 |
 | GitHub/GitLab/Gitee 的 PR/MR、Issue、CI、仓库设置、Release 管理 | 下方「代码托管平台工作流」；平台专属命令与接口按官方文档确认；GitLab 按认证渠道路由；push-options 降级条件见 [references/gitlab-mr-push-options.md](references/gitlab-mr-push-options.md) |
@@ -75,6 +76,51 @@ metadata:
 此类动作必须先展示影响并取得针对性授权；普通 push 默认禁用 --force。
 本地分支删除仅用 -d，被拒绝后停下；worktree 删除仍走专用校验流程。
 子模块、迁移和 bare 仓库先确认各自目录/引用/目标；不把 --mirror 当作普通同步默认值。
+
+## 批量同步当前分支工作流（sync_repositories.py）
+
+适用：「批量同步多个仓库」「保留本地修改后拉取最新代码」「分支落后远端但工作区有修改」「检查是否与 origin 同名分支一致」「再 pull 一下」。停止码表、JSON 字段、手动回退命令与实战坑读 [references/sync-current-branch.md](references/sync-current-branch.md)。
+
+### 硬约束
+
+1. 只允许 fast-forward（git merge --ff-only）；禁止 reset --hard、clean -fd、force push、自动 stash、自动提交、自动切换分支
+2. 必须用 ls-remote 查询远端真实 refs/heads/<branch>（本地 origin/<branch> 可能过期）；远端无同名分支报清晰错误
+3. 必须用精确 refspec fetch（git fetch <remote> refs/heads/<branch>:refs/remotes/<remote>/<branch>），只操作指定分支；不带 refspec 的普通 git pull 会更新全部远端跟踪分支，禁止作为同步手段
+4. 当前分支 ≠ --branch 时停止该仓库，不自动切换；本地领先或分叉时停止，不自动 merge/rebase/reset/覆盖本地提交
+5. 暂存区修改、unmerged、子模块、符号链接、类型变化、未跟踪冲突、删除/修改交叉：一律停止报告
+6. 解析 git status --porcelain 按固定列位取值（前 2 字符 = XY 状态码，第 3 字符 = 空格，其后 = 路径）；禁止对整行 strip()，前导空格是状态的一部分（" M" = 仅工作区修改）
+
+### 本地修改保留策略（--preserve-local）
+
+| 现场分类 | 处理 |
+|---|---|
+| 工作区内容 == 远端目标 Blob | 伪修改（HEAD 过旧导致）：备份 → 恢复到 HEAD → ff → 自动变干净，不误报冲突 |
+| 工作区内容 != 远端目标 Blob | 真实修改：备份 → 恢复到 HEAD → ff → 字节级还原并复算 SHA-256 |
+| 与远端无关的本地修改 / 干净工作区 / 本地删除且远端也删除 | 无需备份：前者保留，后两者直接同步 |
+| 暂存区 / unmerged / 子模块 / 符号链接 / 类型变化 / 未跟踪冲突 / 删除修改交叉 | 停止报告 |
+
+### 调用示例（先 --dry-run 预览再实际执行）
+
+```bash
+python3 <skill_dir>/scripts/sync_repositories.py --repo <前端仓库> --repo <后端仓库> \
+  --branch <分支名> --remote origin --preserve-local --runtime-workspace <运行时工作空间> --dry-run
+```
+
+### 备份、验证与汇报
+
+- 备份写入 `<runtime-workspace>/.agents/out/YYYYMMDD/git-flow/<repo-name>/`，文件名唯一不覆盖既有文件；manifest 记录原始路径、字节大小、SHA-256，还原后复算回填；`--runtime-workspace` 不得位于 skill 目录或任何目标仓库内部
+- 任一步失败：尽量还原已备份文件、保留现场、按仓库逐项报告，不自动重试；重试需用户确认
+- 同步后验证：分支仍是 --branch、HEAD 与远端一致、ahead/behind 0/0、提交树一致、本地修改列表符合预期；任一不满足报 VERIFY_FAILED
+- 每仓库按以下格式逐项汇报，不汇总成“全部成功”：
+
+```
+<repo-name>（<branch> @ <remote>）
+- 动作：<fast-forward | up-to-date | stopped>
+- HEAD：<before 前 12 位> → <after 前 12 位>（远端 <remote_head 前 12 位>）
+- 本地修改：<保留 N 个 | 伪修改变干净 M 个 | 无>
+- 备份：<备份目录路径 | 无>
+- 结果：✅ 成功 | ❌ 失败（<错误码>：<原因>）
+```
 
 ### MR/PR 创建与合并权限（最高优先级，优先于本文件及其他默认行为）
 
@@ -438,6 +484,9 @@ IDEA不显示Git时先验证IDE使用的Git，再检查Directory Mappings；不�
   （remote 协议、credential.helper、SSH key、ls-remote 连通性），
   push 与 MR 直接复用 B 目录已有登录态，不向用户索要 token。
 - 「把 D:/proj/api 同步到远程最新」→ 只是同步：不含提交、push 或创建 PR/MR，不进入写步骤。
+- 「前端和后端再 pull 一下最新代码，本地 lock 文件的改动要保留」→ 走批量同步工作流：
+  先 --dry-run 预览各仓库现场与备份计划，确认后带 --preserve-local 执行，逐仓库汇报。
+- 「检查这两个仓库当前分支是否和 origin 上的同名分支一致」「分支落后远端但工作区有修改，更新一下」→ 前者走批量同步 --dry-run 只读汇报一致性；后者带 --preserve-local：伪修改自动变干净，真实修改备份后还原，staged/untracked 冲突停止报告。
 - 「查看 GitHub PR / GitLab MR / Gitee Issue」→ 走平台工作流，核对平台与读写授权。
 - 「raw 超时，读取仓库 schema」→ 读抓取参考，按 raw/CDN/API 回退并验证正文。
 - 「下载指定 tag 的 Release 并校验」→ 查对应发布与精确资产，不擅自换 latest 或执行下载文件。

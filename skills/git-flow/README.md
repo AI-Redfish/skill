@@ -4,7 +4,25 @@ Git 与代码托管平台的统一操作 skill。覆盖仓库同步、检索、�
 
 GitHub 文档、README、schema 与 Release 资产获取已并入本 skill。按需读取 [抓取与校验流程](references/github-docs-assets.md)，不再使用独立的 `github-docs-asset-fetch`。
 
-所有操作先确认对象与授权范围；查询/下载不隐含提交、推送或发布授权。以下保留 worktree 脚本的原有用法。
+所有操作先确认对象与授权范围；查询/下载不隐含提交、推送或发布授权。
+
+## 批量同步当前分支
+
+```bash
+# 一致性检查（只读）
+python3 scripts/sync_repositories.py --repo /path/to/frontend --repo /path/to/backend \
+  --branch <分支名> --remote origin --dry-run
+
+# 同步并保留本地修改
+python3 scripts/sync_repositories.py --repo /path/to/frontend --repo /path/to/backend \
+  --branch <分支名> --remote origin --preserve-local \
+  --runtime-workspace /path/to/runtime-workspace
+```
+
+只允许 fast-forward；分支不匹配、本地领先、分叉、暂存区修改、子模块/符号链接等一律停止。
+本地修改分类、停止码表与备份约定见 [references/sync-current-branch.md](references/sync-current-branch.md)。
+
+以下保留 worktree 脚本的原有用法。
 
 ## worktree 核心规则
 
