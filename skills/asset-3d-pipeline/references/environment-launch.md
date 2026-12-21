@@ -13,9 +13,9 @@
 - 桌面版后台流程：`-b --factory-startup --disable-autoexec --python-exit-code 1 -P <脚本>`（SKILL.md 主线）。
 - 要看 GUI（查看/确认）：
   - 桌面版直接 `Start-Process`；Git Bash 里命令末尾加 `&` 避免阻塞终端。
-  - 商店版经 COM 激活：`IApplicationActivationManager`（CLSID `45BA127D-10A8-46EA-8AB7-56EA9078943C`，IID `2e941141-7f97-4756-ba1d-9decde894a3d`），`ActivateApplication(aumid, 参数行, 0, &pid)` 返回真实 PID；参数行用 `list2cmdline` 拼接，如 `--factory-startup --disable-autoexec --python-expr exec(<自举代码>)`。
-  - 自举代码要点：清场景 → `import_scene.gltf`（或打开 .blend）→ 断言网格数与关键部件名 → 设视口材质/灯效 → 用 `bpy.app.timers.register(fn, first_interval≈0.5)` 推迟取景（导入后布局才稳定）→ 取景后按视口实际投影微调 `view_distance`（目标占视口 ~87%）。
-  - 进度回传：`--python-expr` 里无法直接把 stdout 给主调方，改在临时目录 touch 标记文件（`launched-` / `importing` / `loaded-<n>` / `ready-<pid>-...` / `failed-<异常名>-<行号>`），主调方轮询目录到出现 ready/failed，再读 `Get-Process -Id <pid>` 的 MainWindowTitle/Responding。
+  - 商店版经 COM 激活：`IApplicationActivationManager`（CLSID `45BA127D-10A8-46EA-8AB7-56EA9078943C`，IID `2e941141-7f97-4756-ba1d-9decde894a3d`），`ActivateApplication(aumid, 参数行, 0, &pid)` 返回真实 PID；参数行用 `list2cmdline` 拼接，只传固定审阅脚本：`--factory-startup --disable-autoexec -P <script.py> -- <data arguments>`。
+  - GUI 导入脚本写入 `-P` 指定的本地 Python 文件。脚本仅将 `--` 后参数作为数据读取，依次执行：核对目标路径 → 打开 .blend 或导入 GLB → 断言网格数与关键部件名 → 设视口材质/灯效 → 用 `bpy.app.timers.register(fn, first_interval≈0.5)` 推迟取景（导入后布局才稳定）→ 取景后按视口实际投影微调 `view_distance`（目标占视口 ~87%）。
+  - 进度回传：脚本把阶段标记写入临时目录（`launched-` / `importing` / `loaded-<n>` / `ready-<pid>-...` / `failed-<异常名>-<行号>`），主调方轮询目录到出现 ready/failed，再读 `Get-Process -Id <pid>` 的 MainWindowTitle/Responding。
 
 ## 窗口核验
 

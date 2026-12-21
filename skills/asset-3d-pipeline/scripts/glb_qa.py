@@ -14,8 +14,8 @@ dependencies: numpy（PEP 723，uv run 自动隔离安装）。
   uv run glb_qa.py --glb model.glb --translate "Brim | thumb=0,0.02,0" --out fixed.glb --pair "Brim | thumb:Sculta | brim"
 输出: stdout 纯 ASCII JSON {"status": "...", "data": {...}}，日志到 stderr；建议以 PYTHONUTF8=1 运行。
 退出码: 0=完成；1=GLB 结构/解析错误；2=参数错误。
-约定: 节点只解析 translation/scale（本技能导出器约定）；长度换算为毫米（GLB 米 ×1000）；
-      封闭性在焊接重合顶点（1e-5mm）后按边界边计数。
+约定: 节点按 glTF 列主序 matrix 或 TRS 递归组合；bbox_mm/size_mm 使用 GLB 原始轴顺序（X,Y,Z），单位 mm；
+      同时报 Blender Z-up 尺寸映射（X,Z,Y）；封闭性在焊接重合顶点（1e-5mm）后按边界边计数。
 """
 from __future__ import annotations
 
@@ -76,32 +76,57 @@ def world_parts(g: dict, bin_: bytes) -> dict[str, tuple[np.ndarray, np.ndarray,
     seen: set[int] = set()
     parts: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray | None]] = {}
 
-    def walk(i: int, tr: np.ndarray, sc: np.ndarray) -> None:
+    def walk(i: int, parent: np.ndarray) -> None:
         if i in seen:
             raise ValueError(f"节点 {i} 被多个父级引用")
         seen.add(i)
         nd = g["nodes"][i]
-        tr = tr + np.asarray(nd.get("translation", [0.0, 0.0, 0.0]), float)
-        sc = sc * np.asarray(nd.get("scale", [1.0, 1.0, 1.0]), float)
+        if "matrix" in nd and any(k in nd for k in ("translation", "rotation", "scale")):
+            raise ValueError(f"node {i} mixes matrix and TRS")
+        if "matrix" in nd:
+            local = np.asarray(nd["matrix"], dtype=float)
+            if local.size != 16 or not np.isfinite(local).all():
+                raise ValueError(f"node {i} matrix must contain 16 finite values")
+            local = local.reshape((4, 4), order="F")
+        else:
+            tr = np.asarray(nd.get("translation", [0.0, 0.0, 0.0]), float)
+            sc = np.asarray(nd.get("scale", [1.0, 1.0, 1.0]), float)
+            q = np.asarray(nd.get("rotation", [0.0, 0.0, 0.0, 1.0]), float)
+            if tr.shape != (3,) or sc.shape != (3,) or q.shape != (4,) or not np.isfinite(np.r_[tr, sc, q]).all():
+                raise ValueError(f"node {i} has invalid TRS")
+            qlen = np.linalg.norm(q)
+            if qlen < 1e-12:
+                raise ValueError(f"node {i} has zero quaternion")
+            x, y, z, w = q / qlen
+            rot = np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
+                            [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
+                            [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+            local = np.eye(4)
+            local[:3, :3] = rot @ np.diag(sc)
+            local[:3, 3] = tr
+        world = parent @ local
         for c in nd.get("children", []):
-            walk(c, tr, sc)
+            walk(c, world)
         if "mesh" not in nd:
             return
         for p in g["meshes"][nd["mesh"]]["primitives"]:
             if "indices" not in p or "POSITION" not in p.get("attributes", {}):
                 raise ValueError(f"mesh {nd['mesh']} 缺 indices/POSITION")
-            v = read_accessor(g, bin_, p["attributes"]["POSITION"]).astype(float) * sc + tr
+            raw = read_accessor(g, bin_, p["attributes"]["POSITION"]).astype(float)
+            v = raw @ world[:3, :3].T + world[:3, 3]
             f = read_accessor(g, bin_, p["indices"]).astype(np.int64).reshape(-1, 3)
             nrm = None
             if "NORMAL" in p.get("attributes", {}):
                 nrm = read_accessor(g, bin_, p["attributes"]["NORMAL"]).astype(float)
+                nrm = nrm @ np.linalg.inv(world[:3, :3])
+                nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
             name = nd["name"]
             if name in parts:
                 name = f"{name}#{len(parts)}"
             parts[name] = (v * 1000.0, f, nrm)  # 米 → 毫米
 
     for i in g["scenes"][g.get("scene", 0)]["nodes"]:
-        walk(i, np.zeros(3), np.ones(3))
+        walk(i, np.eye(4))
     if not parts:
         raise ValueError("场景中没有网格部件")
     return parts
@@ -293,10 +318,14 @@ def main() -> int:
         pairs.append(entry)
         log(f"pair {name_a} ↔ {name_b}: gap={entry['gap_mm']}mm signed={entry['signed_min_mm']}mm")
     allv = np.vstack([v for v, _, _ in parts.values()])
-    size = (allv.max(0) - allv.min(0)).round(3).tolist()
+    size_xyz = allv.max(0) - allv.min(0)
+    size = size_xyz.round(3).tolist()
+    blender_z_up = size_xyz[[0, 2, 1]].round(3).tolist()
     print(json.dumps({"status": "ok",
                       "data": {"parts": list(metrics.values()), "pairs": pairs,
-                               "size_mm": size, "part_count": len(parts),
+                               "size_mm": size, "size_mm_glb_xyz": size,
+                               "size_mm_blender_xyz": blender_z_up,
+                               "part_count": len(parts),
                                "out": str(Path(args.out).absolute()) if args.out else None}}))
     return 0
 

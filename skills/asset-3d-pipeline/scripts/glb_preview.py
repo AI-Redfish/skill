@@ -33,18 +33,42 @@ def load_scene(path: Path):
     seen: set[int] = set()
     tris: list[tuple[np.ndarray, np.ndarray]] = []
 
-    def walk(i: int, tr: np.ndarray) -> None:
+    def walk(i: int, parent: np.ndarray) -> None:
         if i in seen:
             return
         seen.add(i)
         nd = g["nodes"][i]
-        tr = tr + np.asarray(nd.get("translation", [0.0, 0.0, 0.0]), float)
+        if "matrix" in nd and any(k in nd for k in ("translation", "rotation", "scale")):
+            raise ValueError(f"node {i} mixes matrix and TRS")
+        if "matrix" in nd:
+            local = np.asarray(nd["matrix"], float)
+            if local.size != 16 or not np.isfinite(local).all():
+                raise ValueError(f"node {i} matrix must contain 16 finite values")
+            local = local.reshape((4, 4), order="F")
+        else:
+            tr = np.asarray(nd.get("translation", [0.0, 0.0, 0.0]), float)
+            sc = np.asarray(nd.get("scale", [1.0, 1.0, 1.0]), float)
+            q = np.asarray(nd.get("rotation", [0.0, 0.0, 0.0, 1.0]), float)
+            if tr.shape != (3,) or sc.shape != (3,) or q.shape != (4,) or not np.isfinite(np.r_[tr, sc, q]).all():
+                raise ValueError(f"node {i} has invalid TRS")
+            qlen = np.linalg.norm(q)
+            if qlen < 1e-12:
+                raise ValueError(f"node {i} has zero quaternion")
+            x, y, z, w = q / qlen
+            rot = np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
+                            [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-z*w)],
+                            [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+            local = np.eye(4)
+            local[:3, :3] = rot @ np.diag(sc)
+            local[:3, 3] = tr
+        world = parent @ local
         for c in nd.get("children", []):
-            walk(c, tr)
+            walk(c, world)
         if "mesh" not in nd:
             return
         for p in g["meshes"][nd["mesh"]]["primitives"]:
-            v = read_accessor(g, bin_, p["attributes"]["POSITION"]).astype(float) + tr
+            raw = read_accessor(g, bin_, p["attributes"]["POSITION"]).astype(float)
+            v = raw @ world[:3, :3].T + world[:3, 3]
             f = read_accessor(g, bin_, p["indices"]).astype(np.int64).reshape(-1, 3)
             m = p.get("material", 0)
             col = np.asarray(g["materials"][m].get("pbrMetallicRoughness", {})
@@ -52,7 +76,7 @@ def load_scene(path: Path):
             tris.append((v, (f, col)))
 
     for i in g["scenes"][g.get("scene", 0)]["nodes"]:
-        walk(i, np.zeros(3))
+        walk(i, np.eye(4))
     if not tris:
         raise ValueError("场景中没有网格")
     off = 0

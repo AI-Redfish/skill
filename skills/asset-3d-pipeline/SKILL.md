@@ -131,7 +131,7 @@ $run = @('-b','--factory-startup','--disable-autoexec','--python-exit-code','1',
 
 ## GLB 数值回读（无 GPU 也可验收）
 
-- 封闭性与接触：`uv run <skill_dir>/scripts/glb_qa.py --glb <文件> --pair "部件A:部件B"` 输出 JSON：每部件三角数、封闭体积 mm³、翻转面数、包围盒（毫米），逐对最小间隙与接触带（±1mm）带符号距离。
+- 封闭性与接触：`uv run <skill_dir>/scripts/glb_qa.py --glb <文件> --pair "部件A:部件B"` 输出 JSON：每部件三角数、封闭体积 mm³、翻转面数、包围盒（毫米），逐对最小间隙与接触带（±1mm）带符号距离。`size_mm_glb_xyz` 按 GLB 的 X/Y/Z 轴；`size_mm_blender_xyz` 按 Blender X/Y/Z 轴，不能把 GLB 第二轴直接当 Blender 高度。
 - 软件光栅预览：`uv run <skill_dir>/scripts/glb_preview.py --glb <文件> --out <png> --yaw 6 --pitch 6` 平涂着色出多角度图，供 AI 自检轮廓与接触；不能替代 Blender 渲染验收。
 - 接触判据参考：脚底-底座 |gap| ≤ 0.02mm；扶帽指尖目标间隙 0.0005–0.001mm；超差用 `--translate "部件=dx,dy,dz"`（毫米，可重复）平移节点另存后重验。
 - 数值回读通过不能代替视觉验收：两者都过才算成品。

@@ -89,8 +89,10 @@ def _solid(group, name, mat, rings):
     return obj
 
 
-def loft(group, name, mat, profile, segments=32, warp=None):
-    """Ascending (z, x, y, x_radius, y_radius) mm. warp(point, angle, row) -> xyz."""
+def loft(group, name, material, profile, segments=32, warp=None):
+    """loft(group, name, material, profile): ascending (z,x,y,rx,ry) sections in mm."""
+    if not isinstance(group, bpy.types.Collection) or not isinstance(name, str) or not isinstance(material, bpy.types.Material):
+        raise TypeError('loft expects (Collection, str, Material, profile); check argument order')
     rows = []
     last = -float('inf')
     for i, (z, x, y, w, d) in enumerate(profile):
@@ -105,11 +107,13 @@ def loft(group, name, mat, profile, segments=32, warp=None):
         rows.append(row)
     if not rows:
         raise ValueError(f'{name}: empty profile')
-    return _solid(group, name, mat, rows)
+    return _solid(group, name, material, rows)
 
 
-def sweep(group, name, mat, path, segments=20, aspect=1.0):
-    """Continuous tube along (x,y,z,r) mm. Transport the frame through bends."""
+def sweep(group, name, material, path, segments=20, aspect=1.0):
+    """sweep(group, name, material, path): tube path rows are (x,y,z,r) in mm."""
+    if not isinstance(group, bpy.types.Collection) or not isinstance(name, str) or not isinstance(material, bpy.types.Material):
+        raise TypeError('sweep expects (Collection, str, Material, path); check argument order')
     path = list(path)
     if len(path) < 2 or segments < 3 or not isfinite(aspect) or aspect <= 0:
         raise ValueError(f'{name}: invalid sweep dimensions')
@@ -134,7 +138,7 @@ def sweep(group, name, mat, path, segments=20, aspect=1.0):
         prev = t
         rows.append([center+path[i][3]*(cos(a)*u+sin(a)*v*aspect)
                      for a in (2*pi*j/segments for j in range(segments))])
-    obj = _solid(group, name, mat, rows)
+    obj = _solid(group, name, material, rows)
     obj['fk_sweep'] = True
     return obj
 
@@ -207,7 +211,11 @@ def lathe(group, name, profile, mat, segments=64):
 
 
 def make_root(group, name, height, nominal=0.36):
-    """Create a root empty, parent every object in the group, scale to height (metres)."""
+    """Parent group objects and apply dimensionless height/nominal scale.
+
+    height and nominal are metres. Geometry is authored in mm and converted once
+    by helpers; use this only when nominal matches the unscaled world-space height.
+    """
     root = bpy.data.objects.new(name, None)
     _link(group, root)
     root.empty_display_size = 0.012

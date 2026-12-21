@@ -37,6 +37,14 @@ class Geometry(unittest.TestCase):
         self.assertAlmostEqual(box[0, 0], .025, places=6)
         self.assertTrue(self.validate())
 
+    def test_helper_argument_order(self):
+        # Given swapped material/path arguments, fail at the helper boundary.
+        with self.assertRaisesRegex(TypeError, 'argument order'):
+            fk.sweep(self.g, 'bad', [(0,0,0,1),(0,0,10,1)], self.mat)
+        with self.assertRaisesRegex(TypeError, 'argument order'):
+            fk.loft(self.g, 'bad', [(0,0,0,1,1),(10,0,0,1,1)], self.mat)
+        self.assertFalse(len(self.g.objects))
+
     def test_invalid(self):
         for end in [(40, 0, 260), (float('nan'), 0, 1)]:
             with self.assertRaises(ValueError):
