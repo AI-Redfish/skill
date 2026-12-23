@@ -1,0 +1,7 @@
+{
+  "seed": 42,
+  "chunks": [4, 4],
+  "side": 16,
+  "cellM": 4,
+  "assets": {"pine": "trees/pine.glb", "fir": "trees/fir.glb"}
+}
