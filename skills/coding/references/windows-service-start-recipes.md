@@ -29,7 +29,7 @@ Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(java|node)' } |
 
 优先使用适用的已有启动脚本和产物。Nacos 地址、namespace、group 等连接项若已确认可由运行参数覆盖，不因连接地址变化重建；配置的实际优先级仍须依据项目版本和配置源确认。前端代理目标与 Nacos 下发的服务端口不一致时，先核对端口映射/代理配置，再决定是否调整；不要因请求路径或端口不匹配盲目 clean/build 或重复启动。`javapath` 等 Java 启动器可能使启动器 PID 与实际 JVM PID 不同，按命令行和进程父子关系确认 JVM，日志与 PID 记录应能区分两者。
 
-首次或未验证的启动命令先单独启动一个服务，确认命令有效且满足启动状态后，再按依赖层和启动峰值预算动态补位；成功的启动配方后续直接复用。该确认仅检查进程存活、目标端口监听、启动日志标志，不包含健康接口、浏览器或功能验证。
+首次或未验证的启动命令先单独启动一个服务，确认命令有效且满足启动状态后，再按依赖层和启动峰值预算动态补位；成功的启动配方后续直接复用。已验证且互相独立的服务可在端口、资源和脚本均允许时同批受控并行。每个服务的启动上限独立计时，可并发监视或分批轮询，目标达标后立即结束该目标等待；不得逐个等待完整上限。若某次启动启动下游所需的依赖未满足契约状态，下游保持阻止。最终用每服务已有 `status` 脚本和本轮 PID/日志证据逐个核验。该确认仅检查项目约定的启动状态，不包含健康接口、浏览器或功能验证。
 
 ## 3. 分离启动：WMI → 隐藏 PowerShell → Start-Process
 
@@ -72,7 +72,7 @@ launch() { local b64; b64=$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base
 
 PID 保存到 `.agents/runtime/<原仓库名>/<服务名>-<worktree目录名>.pid`；运行日志写运行时工作空间 `.agents/out/YYYYMMDD/coding/logs/<worktree目录名>/`，`-Rebuild` 的构建日志写同目录 `<服务名>-build-<yyyyMMdd-HHmmss>.log`。停止服务时，必须同时核对目标端口的 owning process 与进程命令行，二者均确认属于该服务后才停止；PID 文件仅作定位参考。归属不清时不停止，并报告阻塞。
 
-重新编译规则：执行 `start` 前先向用户确认是否需要重新编译（一次一问）；用户在请求中已明确说明时不重复问；用户未说明或未答复时按不重新编译执行（默认），直接用现有产物启动，不得在用户未要求时擅自 clean/编译。用户要求时加 `-Rebuild`：后端 停止→`mvn -B -pl <模块> -am clean package -DskipTests -Dmaven.gitcommitid.skip=true`→启动；前端 operation-preview 停止→低内存 `vite build`（`GOMAXPROCS=1`，`NODE_OPTIONS=--max-old-space-size=768 --max-semi-space-size=32`，自动清空 dist）→preview。运行中的 jar 被 JVM 占用会导致 clean 失败，故先按停止规则停止（句柄释放延迟见第 8 节）；编译成功才启动，失败不启动并以退出码 5 返回构建日志路径；编译按内存预算串行，不与其他构建或批量启动并行。
+重新编译规则：执行 `start` 前先向用户确认是否需要重新编译（一次一问）；用户在请求中已明确说明时不重复问；用户未说明或未答复时按不重新编译执行（默认），直接用现有产物启动，不得在用户未要求时擅自 clean/编译。单服务且不存在适用的批量入口时，用户要求重建可加 `-Rebuild`：后端 停止→`mvn -B -pl <模块> -am clean package -DskipTests -Dmaven.gitcommitid.skip=true`→启动；前端 operation-preview 停止→低内存 `vite build`（`GOMAXPROCS=1`，`NODE_OPTIONS=--max-old-space-size=768 --max-semi-space-size=32`，自动清空 dist）→preview。多目标时先检查是否有覆盖所有目标及必要依赖的适用构建入口；按 SKILL.md 第 2 节核实输出、依赖、clean 范围、并发冲突和资源预算，再决定复用或逐目标构建。运行中的 jar 被 JVM 占用会导致 clean 失败，故先按停止规则停止（句柄释放延迟见第 8 节）；编译成功才启动，失败不启动并以退出码 5 返回构建日志路径；只有清理范围互不重叠且资源预算允许时才并行，否则串行。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File <运行时工作空间>/.agents/runtime/<原仓库名>/<服务名>.ps1 -RepoDir <目标代码目录> -Action start
