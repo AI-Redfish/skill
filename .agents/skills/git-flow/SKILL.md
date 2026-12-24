@@ -4,7 +4,7 @@ description: 统一承接所有 Git 与代码托管平台相关操作，包括�
 compatibility: worktree 脚本需 Python 3.9+ 纯标准库与 git ≥2.20，支持 Linux/macOS/Windows 与 WSL；抓取示例需 curl，JSON 解码用 Python；平台操作按需使用已安装的官方 CLI 或 API。
 metadata:
   author: AI-Redfish
-  version: "1.7.0"
+  version: "1.8.0"
 ---
 
 # git-flow — Git 与代码托管平台统一操作入口
@@ -106,7 +106,7 @@ metadata:
 ## 分支命名约束
 
 - 新需求固定格式：`<版本>/feature/<姓名简称>-<需求描述>-<yyyymmdd>`。
-- 示例：`v6.0.8.2/feature/zly-scada-20261022`，依次表示版本、类型、姓名简称、需求描述和时间。
+- 示例：`v6.0.8.2/feature/zly-scada-lease-20261022`，依次表示版本、类型、姓名简称、英文需求描述和时间。
 - 版本应与基分支版本对应；例如 `origin/dev/v6.0.8.2` 对应 `v6.0.8.2`。
   基分支不含版本或用户指定版本不一致时，先确认，不擅自推断或改名。
 - 姓名简称统一使用当前仓库工作空间 `.agents/runtime/.env` 中的
@@ -117,13 +117,17 @@ metadata:
   `.gitignore` 忽略 `.agents/runtime/`。
   如果创建了新 worktree，将已确认的 `GIT_USER_SHORTNAME` 单独写入新 worktree
   自己的 `.agents/runtime/.env`，不复制其他环境变量；完成后再次核对忽略规则。
-- 用户明确给出的完整分支名可直接校验和使用；若简称与已保存值不同，先询问是否
-  更新 `GIT_USER_SHORTNAME`，确认前不覆盖。不得从登录账号、显示名或仓库信息猜测。
-  需求描述使用简洁、可识别的主题。
+- 分支名与 worktree 目录名必须只含 ASCII 字符，不得含中文或其他非 ASCII 字符。
+  用户用中文描述需求时，将需求描述转成简洁、可识别的英文 slug；保留版本、类型、
+  姓名简称与日期格式。将生成的完整分支名展示给用户确认，确认后才创建分支或 worktree。
+- 用户提供的完整分支名含中文或其他非 ASCII 字符时，不得直接创建，也不得静默改名；
+  将需求描述转成英文 slug，展示修正后的完整名称并请用户确认。若简称与已保存值不同，
+  先询问是否更新 `GIT_USER_SHORTNAME`，确认前不覆盖。不得从登录账号、显示名或仓库信息猜测。
 - 时间使用八位有效日期 `yyyymmdd`；用户明确给出日期时保留该日期，
   未给日期且需要建议名称时，使用当前本地日期，并展示完整分支名供用户确认。
-- 用户给出完整名称时，先核对格式；其他字段缺失或不符合约束时，一次只问一个问题，
-  确认完整名称后才创建，不静默补全、改名或省略姓名简称、时间。
+- 用户给出完整名称时，先核对格式与 ASCII 限制；其他字段缺失或不符合约束时，
+  一次只问一个问题。若名称含中文，先转换需求描述并展示完整英文名称供用户确认；
+  用户确认后才创建，不静默补全、改名或省略姓名简称、时间。
 - Bug 修复分支沿用 `fixbug` 类型，其他字段遵循同一规则：
   `<版本>/fixbug/<姓名简称>-<问题描述>-<yyyymmdd>`。
 
@@ -190,7 +194,7 @@ IDEA不显示Git时先验证IDE使用的Git，再检查Directory Mappings；不�
 | 决策点 | 默认 | 说明 |
 |---|---|---|
 | 基分支 `--base` | 无默认 | **必问项**；用 `git branch -r` 帮用户确认存在性 |
-| 新分支名 `--branch` | 无默认 | **必问项**；新需求必须使用 `<版本>/feature/<姓名简称>-<需求描述>-<yyyymmdd>`，Bug 修复使用 `fixbug`；姓名简称优先读取当前工作空间 `.agents/runtime/.env` 的 `GIT_USER_SHORTNAME`，仅缺失时询问并保存；其他缺失字段按命名约束确认 |
+| 新分支名 `--branch` | 无默认 | **必问项**；新需求使用 `<版本>/feature/<姓名简称>-<英文需求slug>-<yyyymmdd>`，Bug 修复使用 `fixbug`；分支名与 worktree 目录只允许 ASCII；中文需求先转换为简洁英文 slug，展示完整名称并确认后才创建；简称优先读取 `.agents/runtime/.env` 的 `GIT_USER_SHORTNAME`，缺失时询问并保存 |
 | 主仓库 `--repo` | 当前目录 | 当前目录不明确时先问用户确认是哪个仓库 |
 | push 目标 | `origin/<当前本地分支同名>` | 用户只说 push 时使用该目标；远程分支不存在可创建并设置 upstream；无 origin 或 detached HEAD 时询问；非快进拒绝即停止，不强推 |
 | fetch 最新 `--fetch` | 不 fetch | 网络受限时 fetch 常超时；默认用本地 `origin/*` 引用，`git log <base> -1` 展示引用时间供用户判断是否需要 `--fetch` |
@@ -283,6 +287,10 @@ IDEA不显示Git时先验证IDE使用的Git，再检查Directory Mappings；不�
   → 基分支补 `origin/` 前缀后执行
 - 「基于 origin/dev/v6.0.8.2 创建 SCADA 工作区，分支叫 v6.0.8.2/feature/scada」
   → 先读取当前工作空间 `.agents/runtime/.env` 的 `GIT_USER_SHORTNAME`；已配置则复用并只确认其他缺失字段，缺失时才询问简称、保存后继续
+- 「基于 origin/dev/v6.0.8.2 建立共享租约工作区」
+  → 将“共享租约”转成简洁英文 slug，展示完整分支名并请用户确认；确认前不创建
+- 「创建 v6.0.8.2/feature/zly/共享租约/20261022」
+  → 不直接使用含中文的名称；转换需求描述为英文 slug，展示修正后的完整名称并请用户确认
 - 「新开个空间开发共享租约功能」→ 缺基分支与新分支名，理解闭环先问：
   「基于哪个分支创建？」（一次只问这一个）
 - 「帮我把这个 worktree 删掉」「删除这些 worktree 和对应分支」→ 走
