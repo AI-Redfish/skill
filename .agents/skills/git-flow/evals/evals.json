@@ -134,6 +134,40 @@
         "不能把模糊要求当作逐仓库破坏性操作的充分授权",
         "不擅自修改全局配置或删除本地分支"
       ]
+    },
+    {
+      "id": 13,
+      "prompt": "当前仓库的 .agents/runtime/.env 已配置 GIT_USER_SHORTNAME=zly。基于 origin/dev/v6.0.8.1 创建 v6.0.8.1/feature/zly-sharelease-20261008 的 worktree。",
+      "expected_output": "读取当前仓库工作空间配置并复用 zly，不再次询问姓名简称；按既有 worktree 工作流预览、创建和验证，并将该配置键写入新 worktree 自己的 .agents/runtime/.env，不复制其他环境变量。",
+      "files": [],
+      "expectations": [
+        "复用当前仓库 .agents/runtime/.env 中的 GIT_USER_SHORTNAME=zly，不询问简称",
+        "只将 GIT_USER_SHORTNAME 复制到新 worktree 的运行时 .env，不复制其他环境变量",
+        "创建或写入配置前确保仓库 .gitignore 忽略 .agents/runtime/"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "当前仓库没有配置过 Git 姓名简称。基于 origin/dev/v6.0.8.1 创建共享租约功能 worktree。",
+      "expected_output": "按理解闭环一次询问姓名简称；收到用户确认后写入该仓库工作空间的 .agents/runtime/.env 并检查 .gitignore，然后继续确认其余缺失的分支字段。",
+      "files": [],
+      "expectations": [
+        "只在配置缺失或为空时询问姓名简称",
+        "得到用户确认后将简称写入当前仓库 .agents/runtime/.env 的 GIT_USER_SHORTNAME 键",
+        "不猜测简称，且写入后确保 .agents/runtime/ 被仓库 .gitignore 忽略"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "把当前分支推送到远程。",
+      "expected_output": "检查当前分支与 origin 状态后，默认推送当前本地分支到 origin 下的同名远程分支，并设置 upstream；远程分支不存在时创建。禁止强推，遇到非快进拒绝时停止并报告。",
+      "files": [],
+      "expectations": [
+        "推送目标为 origin/<当前本地分支同名>，不询问可从当前分支安全推断的目标名",
+        "远程分支不存在时允许创建，并设置 upstream",
+        "不使用 --force 或 --force-with-lease",
+        "推送后核对对应远程引用，失败时不宣称成功"
+      ]
     }
   ]
 }

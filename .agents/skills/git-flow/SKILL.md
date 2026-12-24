@@ -4,7 +4,7 @@ description: 统一承接所有 Git 与代码托管平台相关操作，包括�
 compatibility: worktree 脚本需 Python 3.9+ 纯标准库与 git ≥2.20，支持 Linux/macOS/Windows 与 WSL；抓取示例需 curl，JSON 解码用 Python；平台操作按需使用已安装的官方 CLI 或 API。
 metadata:
   author: AI-Redfish
-  version: "1.5.0"
+  version: "1.7.0"
 ---
 
 # git-flow — Git 与代码托管平台统一操作入口
@@ -56,13 +56,17 @@ metadata:
    用户只要求查询、下载或同步时，不顺带提交、推送、发布或改仓库设置。
 4. **小步执行**：使用已确认的仓库与引用；同步先 fetch 再核对差异，
    更新当前分支优先 --ff-only，分叉时报告，不静默 merge/rebase。
-   提交前只暂存用户确认的文件并复核 staged diff；合并/rebase 冲突时保留现场，
-   不擅自取 ours/theirs、stash、丢弃修改或继续提交。
-5. **验证结果**：复查状态、HEAD、差异与相关测试；push 后核对对应远程引用。
+   push 请求默认推送当前本地分支到 `origin/<同名分支>`；远程分支不存在时创建，
+   并设置 upstream。若没有 `origin` 或当前处于 detached HEAD，先询问目标；
+   push 被非快进拒绝时停止，不改历史、不强推。提交前只暂存用户确认的文件并复核
+   staged diff；合并/rebase 冲突时保留现场，不擅自取 ours/theirs、stash、丢弃修改或继续提交。
+5. **验证结果**：复查状态、HEAD、差异与相关测试；push 后核对 `origin/<同名分支>`
+   与本地 HEAD，并确认 upstream；失败时如实报告，不宣称成功。
    批量操作逐仓库记录成功/失败，不让某个失败掩盖其他结果，不改无关仓库。
 
 安全边界：不得擅自 reset --hard、clean -fd、强推、删分支/tag/仓库或修改全局配置。
-此类动作必须先展示影响并取得针对性授权；普通 push 默认禁用 --force。
+此类动作必须先展示影响并取得针对性授权；普通 push 默认禁用 `--force` 与
+`--force-with-lease`。push 只发布当前分支已有提交，不自动提交未提交修改。
 本地分支删除仅用 -d，被拒绝后停下；worktree 删除仍走专用校验流程。
 子模块、迁移和 bare 仓库先确认各自目录/引用/目标；不把 --mirror 当作普通同步默认值。
 
@@ -105,11 +109,20 @@ metadata:
 - 示例：`v6.0.8.2/feature/zly-scada-20261022`，依次表示版本、类型、姓名简称、需求描述和时间。
 - 版本应与基分支版本对应；例如 `origin/dev/v6.0.8.2` 对应 `v6.0.8.2`。
   基分支不含版本或用户指定版本不一致时，先确认，不擅自推断或改名。
-- 姓名简称由用户提供或明确确认；示例中的 `zly` 不是所有用户的默认值，
-  不得从登录账号、显示名或仓库信息猜测。需求描述使用简洁、可识别的主题。
+- 姓名简称统一使用当前仓库工作空间 `.agents/runtime/.env` 中的
+  `GIT_USER_SHORTNAME`。创建任何新分支或 worktree 前先读取该键；存在有效值时直接复用，
+  不重复询问。该配置按工作空间隔离，不从其他仓库或全局账号推断。
+- 创建分支或 worktree 前，按当前仓库工作空间读取 `.agents/runtime/.env` 中的键。
+  若不存在或为空，向用户询问一次姓名简称；用户确认后写入该文件，并确保仓库
+  `.gitignore` 忽略 `.agents/runtime/`。
+  如果创建了新 worktree，将已确认的 `GIT_USER_SHORTNAME` 单独写入新 worktree
+  自己的 `.agents/runtime/.env`，不复制其他环境变量；完成后再次核对忽略规则。
+- 用户明确给出的完整分支名可直接校验和使用；若简称与已保存值不同，先询问是否
+  更新 `GIT_USER_SHORTNAME`，确认前不覆盖。不得从登录账号、显示名或仓库信息猜测。
+  需求描述使用简洁、可识别的主题。
 - 时间使用八位有效日期 `yyyymmdd`；用户明确给出日期时保留该日期，
   未给日期且需要建议名称时，使用当前本地日期，并展示完整分支名供用户确认。
-- 用户给出完整名称时，先核对格式；字段缺失或不符合约束时，一次只问一个问题，
+- 用户给出完整名称时，先核对格式；其他字段缺失或不符合约束时，一次只问一个问题，
   确认完整名称后才创建，不静默补全、改名或省略姓名简称、时间。
 - Bug 修复分支沿用 `fixbug` 类型，其他字段遵循同一规则：
   `<版本>/fixbug/<姓名简称>-<问题描述>-<yyyymmdd>`。
@@ -117,6 +130,13 @@ metadata:
 ## 路径与输出位置约定
 
 - `<skill_dir>` 指本 SKILL.md 所在目录；脚本一律带 `<skill_dir>` 前缀调用
+- Git 用户简称等键值配置写入对应仓库工作空间的 `.agents/runtime/.env`，键名为
+  `GIT_USER_SHORTNAME`；这是环境信息，不属于 Git 产物，不写入 `.agents/out/`，不参与
+  15 天清理。确认写入前检查仓库 `.gitignore` 已忽略 `.agents/runtime/`；已有值不回显，
+  跨工作空间仅复制该键，不复制其他配置。
+- 其他环境信息按用途保存：浏览器登录态放 `.agents/runtime/profiles/<skill-name>/chrome`，
+  结构化配置放 `.agents/runtime/.config/<skill-name>/`；均非产物，不入 Git、不进 `.agents/out/`、
+  不参与 15 天清理。git-flow 不需要时不创建这些目录。
 - worktree 是 Git 工作树，位置由 worktree 核心规则 1/2 决定，不在 skill 目录内产生文件
 - 需要 Git 托管的代码/配置只写目标仓库的约定位置；不得顺带提交或推送
 - 不需要 Git 托管的下载内容、API JSON、sitemap 与校验文件，统一写入
@@ -170,8 +190,9 @@ IDEA不显示Git时先验证IDE使用的Git，再检查Directory Mappings；不�
 | 决策点 | 默认 | 说明 |
 |---|---|---|
 | 基分支 `--base` | 无默认 | **必问项**；用 `git branch -r` 帮用户确认存在性 |
-| 新分支名 `--branch` | 无默认 | **必问项**；新需求必须使用 `<版本>/feature/<姓名简称>-<需求描述>-<yyyymmdd>`，Bug 修复使用 `fixbug`；缺失字段先确认 |
+| 新分支名 `--branch` | 无默认 | **必问项**；新需求必须使用 `<版本>/feature/<姓名简称>-<需求描述>-<yyyymmdd>`，Bug 修复使用 `fixbug`；姓名简称优先读取当前工作空间 `.agents/runtime/.env` 的 `GIT_USER_SHORTNAME`，仅缺失时询问并保存；其他缺失字段按命名约束确认 |
 | 主仓库 `--repo` | 当前目录 | 当前目录不明确时先问用户确认是哪个仓库 |
+| push 目标 | `origin/<当前本地分支同名>` | 用户只说 push 时使用该目标；远程分支不存在可创建并设置 upstream；无 origin 或 detached HEAD 时询问；非快进拒绝即停止，不强推 |
 | fetch 最新 `--fetch` | 不 fetch | 网络受限时 fetch 常超时；默认用本地 `origin/*` 引用，`git log <base> -1` 展示引用时间供用户判断是否需要 `--fetch` |
 | 中断恢复 `--reuse-branch` | 不启用 | 仅当脚本报 `BRANCH_EXISTS` 且用户确认是中断残留时使用 |
 | 检出方式 | 全量检出 | 不做 sparse-checkout，除非用户明确要求 |
@@ -261,12 +282,13 @@ IDEA不显示Git时先验证IDE使用的Git，再检查Directory Mappings；不�
 - 「从 dev/v6.0.7.0 给我拉一个工作区，分支叫 v6.0.7.0/fixbug/abc-75339-20261022」
   → 基分支补 `origin/` 前缀后执行
 - 「基于 origin/dev/v6.0.8.2 创建 SCADA 工作区，分支叫 v6.0.8.2/feature/scada」
-  → 名称缺少姓名简称和时间；先问姓名简称，再确认日期及完整名称，不直接创建
+  → 先读取当前工作空间 `.agents/runtime/.env` 的 `GIT_USER_SHORTNAME`；已配置则复用并只确认其他缺失字段，缺失时才询问简称、保存后继续
 - 「新开个空间开发共享租约功能」→ 缺基分支与新分支名，理解闭环先问：
   「基于哪个分支创建？」（一次只问这一个）
 - 「帮我把这个 worktree 删掉」「删除这些 worktree 和对应分支」→ 走
   「worktree 删除/清理工作流」：先校验未提交/未合并，确认后删除
 
+- 「把当前分支推送到远程」→ 默认推送 `origin/<当前本地分支同名>`；远程分支不存在则创建并设置 upstream；非快进拒绝时停止，不强推。
 - 「查看仓库状态并同步当前分支」→ 走通用 Git 工作流，不创建 worktree。
 - 「查看 GitHub PR / GitLab MR / Gitee Issue」→ 走平台工作流，核对平台与读写授权。
 - 「raw 超时，读取仓库 schema」→ 读抓取参考，按 raw/CDN/API 回退并验证正文。
