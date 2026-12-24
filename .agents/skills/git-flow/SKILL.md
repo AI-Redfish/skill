@@ -4,7 +4,7 @@ description: 统一承接所有 Git 与代码托管平台相关操作，包括�
 compatibility: worktree 脚本需 Python 3.9+ 纯标准库与 git ≥2.20，支持 Linux/macOS/Windows 与 WSL；抓取示例需 curl，JSON 解码用 Python；平台操作按需使用已安装的官方 CLI 或 API。
 metadata:
   author: AI-Redfish
-  version: "1.8.0"
+  version: "1.8.1"
 ---
 
 # git-flow — Git 与代码托管平台统一操作入口
@@ -58,15 +58,18 @@ metadata:
    更新当前分支优先 --ff-only，分叉时报告，不静默 merge/rebase。
    push 请求默认推送当前本地分支到 `origin/<同名分支>`；远程分支不存在时创建，
    并设置 upstream。若没有 `origin` 或当前处于 detached HEAD，先询问目标；
-   push 被非快进拒绝时停止，不改历史、不强推。提交前只暂存用户确认的文件并复核
-   staged diff；合并/rebase 冲突时保留现场，不擅自取 ours/theirs、stash、丢弃修改或继续提交。
+   push 被非快进拒绝时停止，不改历史、不强推。用户要求「提交并 push」时，先检查变更；
+   有本次授权范围内的变更则只暂存这些文件、复核 staged diff 并提交，然后执行普通 push。
+   即使没有可提交变更或本地没有新提交，也必须执行普通 push，不得因“没有新提交”跳过。
+   用户只要求 push 时，不自动提交未提交修改。合并/rebase 冲突时保留现场，
+   不擅自取 ours/theirs、stash、丢弃修改或继续提交。
 5. **验证结果**：复查状态、HEAD、差异与相关测试；push 后核对 `origin/<同名分支>`
    与本地 HEAD，并确认 upstream；失败时如实报告，不宣称成功。
    批量操作逐仓库记录成功/失败，不让某个失败掩盖其他结果，不改无关仓库。
 
 安全边界：不得擅自 reset --hard、clean -fd、强推、删分支/tag/仓库或修改全局配置。
 此类动作必须先展示影响并取得针对性授权；普通 push 默认禁用 `--force` 与
-`--force-with-lease`。push 只发布当前分支已有提交，不自动提交未提交修改。
+`--force-with-lease`。push 只发布当前分支已有提交；仅在用户要求「提交并 push」时，按通用 Git 工作流提交授权范围内的变更。
 本地分支删除仅用 -d，被拒绝后停下；worktree 删除仍走专用校验流程。
 子模块、迁移和 bare 仓库先确认各自目录/引用/目标；不把 --mirror 当作普通同步默认值。
 
