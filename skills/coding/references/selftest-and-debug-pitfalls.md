@@ -96,7 +96,7 @@ java -Dfile.encoding=UTF-8 -jar <服务>.jar \
 - **端口冲突**：先启动的服务可能占住另一个服务的端口；`netstat -ano | grep :<port>` 找 PID 杀掉让目标服务绑定，再重启被杀服务。每次启动前先确认目标端口空闲。
 - **v1 API 查实例必须带 groupName**：`/nacos/v1/ns/instance/list?serviceName=x&namespaceId=y&groupName=<group>`——不带 groupName 默认查 DEFAULT_GROUP，会误判「未注册」（实测踩过：zly 空间四服务注册成功但查询结果全空，加 groupName 后全部命中）。
 - **namespace 假象**：nacos client 日志 `initializer namespace from ... attribute : null` 是 nacos-client 内部属性日志，不代表 namespace 参数没生效；注册是否成功以实例查询结果为准。
-- **服务清单判定（分场景）**：纯后端自测可用最小栈（只起改动服务+网关）；**前后端联调默认清单 = gateway（前端入口）+ upms（登录基础服务）+ 本期改动服务**，三者缺一联调不成立（实测教训：只起改动服务被用户打回，要求补 gateway+upms）。启动前向用户确认清单与端口规划。完整启动 SOP 见第 12 节。
+- **服务清单判定（分场景）**：纯后端自测可用最小栈（只起改动服务+网关）；**前后端联调默认清单 = gateway（前端入口）+ upms（登录基础服务）+ 本期改动服务**，三者缺一联调不成立（实测教训：只起改动服务被用户打回，要求补 gateway+upms）。启动前从项目资料核对清单与端口。仅在必要信息无法确定时向用户提问。当前启动规则以 SKILL.md 为准。
 - **验证结束立即停服务**（见第 7 条）：临时实例 taskkill 后约 30 秒自动从 Nacos 摘除，不干扰共享环境。
 - **前端联调**：vite 代理指向本地网关（如 `http://127.0.0.1:8082`），E2E 走本地全链路；登录链路经网关 `lb://upms` 路由到本地实例。
 
@@ -109,11 +109,11 @@ java -Dfile.encoding=UTF-8 -jar <服务>.jar \
 - **jar 时效验证不能只看 mtime**：spring-boot repackage 用 rename 替换，**保留旧文件 mtime**——实测新包显示旧时间戳（2026-11-26 踩）。正确验证：`unzip -p <jar> BOOT-INF/classes/<新改的Class>.class` 与 `target/classes` 同名 class 比 md5，一致即新包。
 - `-pl 模块A,模块B -am package` 可能把最后一个模块的 repackage 静默跳过——重跑单模块 package 并以 jar 内 class md5 为准。
 
-### 12.2 并行启动（总耗时 = 最慢服务 ≈ 2.5 分钟，而非串行累加）
+### 12.2 并行启动（本案例约 2.5 分钟）
 
-1. **启动前预检**：一次查全部目标端口 `powershell "Get-NetTCPConnection -LocalPort 8082,9000,11004 -State Listen"`，有占用先清理（见 12.4），避免启动到 100 秒才报 PortInUse。
-2. 每服务一个启动脚本（模板见第 6 节 + `.agents/out/YYYYMMDD/coding/<service>-restart/start-<service>.ps1`），**并行**执行全部脚本（Start-Process 立即返回不阻塞）。
-3. **等待策略**：`sleep 90` 后逐个 grep 就绪关键词，未就绪再补 `sleep 60` 重查。禁止单条长 sleep（>120s）阻塞等待——命令会被超时 abort，且 abort 后进程仍会拉起（见 12.4）。
+1. **启动前预检**：一次查全部目标端口，例如 `powershell "Get-NetTCPConnection -LocalPort 8082,9000,11004 -State Listen"`。端口冲突时确认实例归属；仅启动不杀占用进程。
+2. 按 SKILL.md 核对依赖和启动峰值预算。直接并行启动符合条件的目标；预算不足时滚动补位，不全量并发。
+3. **等待策略**：并发轮询各服务的就绪证据，使用单目标超时。目标达标后重算资源，继续启动符合条件的目标，不用长 `sleep` 等整批完成。
 4. 各服务启动耗时基线：alarm ≈103–113s、upms ≈159s；gateway 打完 sa-token banner 后可能不再输出就绪行，以端口探测为准（见 12.3）。
 
 ### 12.3 就绪判定（三层，逐层收紧）
